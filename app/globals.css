@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-navy-primary: #071D36;
+  --color-navy-secondary: #102B48;
+  --color-accent-blue: #2687B4;
+  --color-light-blue: #DCECF7;
+  --color-bg: #F0F3F8;
+  --color-card: #FFFFFF;
+  --color-text-main: #10233D;
+  --color-text-secondary: #52657A;
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #F0F3F8;
+  color: #10233D;
+  font-family: var(--font-geist-sans), 'Inter', Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Prevent horizontal overflow at root */
+#__next,
+main {
+  overflow-x: hidden;
+}
+
+/* Smooth transitions */
+a,
+button {
+  transition: all 0.2s ease;
+}
+
+/* Country slider scrollbar hide */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* Investment chart SVG */
+.chart-bar {
+  transition: opacity 0.2s ease;
+}
+.chart-bar:hover {
+  opacity: 0.85;
+}
+
+/* Assistant widget animation */
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.assistant-enter {
+  animation: slideUp 0.25s ease forwards;
+}
+
+/* Mobile nav drawer */
+@keyframes slideIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.nav-drawer-enter {
+  animation: slideIn 0.28s ease forwards;
+}
