@@ -1,73 +1,144 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import Image from 'next/image';
+import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
-const quickActions = [
-  { label: 'Check my balance', icon: 'fa-solid fa-wallet' },
-  { label: 'Buy shares', icon: 'fa-solid fa-chart-line' },
-  { label: 'Get support', icon: 'fa-solid fa-headset' },
+const QUICK_ACTIONS = [
+  { label: 'How do I open an account?',     icon: 'fa-solid fa-user-plus' },
+  { label: 'How do transfers work?',         icon: 'fa-solid fa-arrow-right-arrow-left' },
+  { label: 'What currencies do you support?',icon: 'fa-solid fa-coins' },
+  { label: 'Speak to a human agent',         icon: 'fa-solid fa-headset' },
 ];
 
-const INITIAL_MESSAGES = [
-  {
-    id: 1,
-    from: 'bot',
-    text: 'Hello! How can I help you today?',
-  },
-];
+function formatTime(ts) {
+  return new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
 
 export default function AssistantWidget() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isMinimised, setIsMinimised] = useState(false);
-  const [messages, setMessages] = useState(INITIAL_MESSAGES);
-  const [input, setInput] = useState('');
+  const [isOpen,        setIsOpen]        = useState(false);
+  const [isMinimised,   setIsMinimised]   = useState(false);
+  const [messages,      setMessages]      = useState([]);
+  const [input,         setInput]         = useState('');
+  const [loading,       setLoading]       = useState(false);
+  const [convId,        setConvId]        = useState(null);
+  const [isTyping,      setIsTyping]      = useState(false);
+  const [error,         setError]         = useState('');
   const messagesEndRef = useRef(null);
+  const inputRef       = useRef(null);
 
-  // Scroll to bottom on new message
+  const scrollBottom = useCallback(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
   useEffect(() => {
-    if (isOpen && !isMinimised) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (isOpen && !isMinimised) scrollBottom();
+  }, [messages, isOpen, isMinimised, scrollBottom]);
+
+  useEffect(() => {
+    if (isOpen && !isMinimised && messages.length === 0) {
+      // Add welcome message
+      setMessages([{
+        id:          'welcome',
+        from:        'bot',
+        text:        'Hello! I\'m the VELTRIX Assistant. How can I help you today?',
+        created_at:  new Date().toISOString(),
+      }]);
     }
-  }, [messages, isOpen, isMinimised]);
+  }, [isOpen, isMinimised, messages.length]);
 
-  const sendMessage = (text) => {
-    const trimmed = (text || input).trim();
-    if (!trimmed) return;
+  useEffect(() => {
+    if (isOpen && !isMinimised && inputRef.current) {
+      setTimeout(() => inputRef.current?.focus(), 100);
+    }
+  }, [isOpen, isMinimised]);
 
-    const userMsg = { id: Date.now(), from: 'user', text: trimmed };
-    const botMsg = {
-      id: Date.now() + 1,
-      from: 'bot',
-      text: 'Thanks for your message. A VELTRIX team member will be with you shortly.',
-    };
+  const getToken = useCallback(async () => {
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return null;
+    const { data } = await sb.auth.getSession();
+    return data?.session?.access_token || null;
+  }, []);
 
-    setMessages((prev) => [...prev, userMsg, botMsg]);
+  const sendMessage = useCallback(async (text) => {
+    const content = (text || input).trim();
+    if (!content || loading) return;
     setInput('');
-  };
+    setError('');
+    setLoading(true);
+
+    const userMsg = { id: `u-${Date.now()}`, from: 'user', text: content, created_at: new Date().toISOString() };
+    setMessages(prev => [...prev, userMsg]);
+    setIsTyping(true);
+
+    try {
+      const token = await getToken();
+
+      // Build history from current messages
+      const history = messages
+        .filter(m => m.id !== 'welcome')
+        .slice(-10)
+        .map(m => ({ senderType: m.from === 'user' ? 'customer' : 'ai', content: m.text }));
+
+      const res  = await fetch('/api/support/ai', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body:    JSON.stringify({ message: content, conversationId: convId || undefined, history }),
+      });
+      const data = await res.json();
+
+      if (res.status === 429) {
+        setError('Too many messages. Please wait a moment.');
+        return;
+      }
+      if (!res.ok || data.error) {
+        setMessages(prev => [...prev, {
+          id: `e-${Date.now()}`, from: 'bot',
+          text: data.error || 'Something went wrong. Please try again.',
+          created_at: new Date().toISOString(), isError: true,
+        }]);
+        return;
+      }
+
+      if (data.conversationId && !convId) setConvId(data.conversationId);
+
+      setMessages(prev => [...prev, {
+        id:         data.messageId || `b-${Date.now()}`,
+        from:       'bot',
+        text:       data.reply,
+        created_at: new Date().toISOString(),
+        handover:   data.handover,
+      }]);
+    } catch {
+      setMessages(prev => [...prev, {
+        id: `e-${Date.now()}`, from: 'bot',
+        text: 'Unable to connect. Please check your connection and try again.',
+        created_at: new Date().toISOString(), isError: true,
+      }]);
+    } finally {
+      setLoading(false);
+      setIsTyping(false);
+    }
+  }, [input, loading, convId, messages, getToken]);
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      sendMessage();
-    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
   };
 
-  const handleQuickAction = (label) => {
-    sendMessage(label);
-  };
+  const handleOpen = () => { setIsOpen(true); setIsMinimised(false); };
+  const handleClose = () => { setIsOpen(false); };
 
   return (
     <>
-      {/* Floating toggle button — shown when widget is closed */}
+      {/* FAB — shown when closed */}
       {!isOpen && (
         <button
-          onClick={() => { setIsOpen(true); setIsMinimised(false); }}
-          className="fixed bottom-6 right-6 z-50 w-14 h-14 bg-[#071D36] rounded-full shadow-2xl flex items-center justify-center hover:bg-[#102B48] transition-colors"
+          onClick={handleOpen}
+          className="fixed bottom-6 right-6 z-50 w-14 h-14 bg-[#071D36] rounded-full shadow-2xl flex items-center justify-center hover:bg-[#102B48] transition-colors group"
           aria-label="Open VELTRIX Assistant"
         >
-          <i className="fa-solid fa-comments text-white text-xl" />
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-green-400 rounded-full border-2 border-white" />
+          <i className="fa-solid fa-comments text-white text-xl group-hover:scale-110 transition-transform" />
+          <span className="absolute -top-1 -right-1 w-4 h-4 bg-green-400 rounded-full border-2 border-white" aria-hidden="true" />
         </button>
       )}
 
@@ -76,117 +147,128 @@ export default function AssistantWidget() {
         <div
           className={`fixed z-50 shadow-2xl rounded-2xl overflow-hidden flex flex-col assistant-enter
             bottom-6 right-4 sm:right-6
-            w-[calc(100vw-2rem)] max-w-[340px]
-            ${isMinimised ? 'h-auto' : 'h-[480px] max-h-[80vh]'}
+            w-[calc(100vw-2rem)] max-w-[360px]
+            ${isMinimised ? 'h-auto' : 'h-[520px] max-h-[85vh]'}
           `}
-          style={{ border: '1px solid rgba(255,255,255,0.08)' }}
+          style={{ border: '1px solid rgba(7,29,54,0.15)' }}
+          role="dialog"
+          aria-label="VELTRIX Assistant"
         >
           {/* Header */}
           <div className="bg-[#071D36] px-4 py-3 flex items-center gap-3 flex-shrink-0">
-          {/* Logo mark */}
-          <div className="w-8 h-8 flex-shrink-0 relative">
-            <Image
-              src="/veltrix-logo.png"
-              alt="VELTRIX"
-              width={32}
-              height={32}
-              className="object-contain brightness-0 invert"
-            />
-          </div>
-
+            <div className="w-8 h-8 flex-shrink-0 relative">
+              <Image src="/veltrix-logo.png" alt="VELTRIX" width={32} height={32} className="object-contain brightness-0 invert" />
+            </div>
             <div className="flex-1 min-w-0">
-              <p className="text-white font-semibold text-sm leading-tight truncate">VELTRIX Assistant</p>
+              <p className="text-white font-semibold text-sm leading-tight">VELTRIX Assistant</p>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="w-2 h-2 rounded-full bg-green-400" />
-                <span className="text-green-400 text-xs">Online</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
+                <span className="text-green-400 text-xs font-medium">AI · Online</span>
               </div>
             </div>
-
-            {/* Controls */}
             <div className="flex items-center gap-1">
-              <button
-                onClick={() => setIsMinimised(!isMinimised)}
-                className="w-7 h-7 rounded-md flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors"
-                aria-label={isMinimised ? 'Expand' : 'Minimise'}
-              >
+              <button onClick={() => setIsMinimised(v => !v)}
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+                aria-label={isMinimised ? 'Expand' : 'Minimise'}>
                 <i className={`fa-solid ${isMinimised ? 'fa-chevron-up' : 'fa-minus'} text-xs`} />
               </button>
-              <button
-                onClick={() => setIsOpen(false)}
-                className="w-7 h-7 rounded-md flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors"
-                aria-label="Close assistant"
-              >
+              <button onClick={handleClose}
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+                aria-label="Close">
                 <i className="fa-solid fa-xmark text-xs" />
               </button>
             </div>
           </div>
 
-          {/* Body — hidden when minimised */}
           {!isMinimised && (
             <>
               {/* Messages */}
-              <div className="flex-1 overflow-y-auto bg-[#F0F3F8] px-4 py-4 space-y-3">
-                {messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`flex ${msg.from === 'user' ? 'justify-end' : 'justify-start'}`}
-                  >
+              <div className="flex-1 overflow-y-auto bg-[#F8FAFC] px-4 py-4 space-y-3">
+                {messages.map(msg => (
+                  <div key={msg.id} className={`flex gap-2 ${msg.from === 'user' ? 'justify-end' : 'justify-start'}`}>
                     {msg.from === 'bot' && (
-                      <div className="w-6 h-6 bg-[#071D36] rounded-full flex items-center justify-center mr-2 mt-auto flex-shrink-0 overflow-hidden flex-shrink-0">
-                        <Image
-                          src="/veltrix-logo.png"
-                          alt="VELTRIX"
-                          width={20}
-                          height={20}
-                          className="object-contain brightness-0 invert scale-125"
-                        />
+                      <div className="w-7 h-7 bg-[#071D36] rounded-full flex items-center justify-center flex-shrink-0 mt-auto overflow-hidden">
+                        <Image src="/veltrix-logo.png" alt="" width={18} height={18} className="object-contain brightness-0 invert" />
                       </div>
                     )}
-                    <div
-                      className={`max-w-[75%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed ${
+                    <div className={`max-w-[80%] flex flex-col gap-0.5 ${msg.from === 'user' ? 'items-end' : 'items-start'}`}>
+                      <div className={`px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed ${
                         msg.from === 'user'
                           ? 'bg-[#071D36] text-white rounded-tr-sm'
-                          : 'bg-white text-[#10233D] shadow-sm rounded-tl-sm'
-                      }`}
-                    >
-                      {msg.text}
+                          : msg.isError
+                          ? 'bg-red-50 border border-red-200 text-red-700 rounded-tl-sm'
+                          : 'bg-white border border-[#e4e9f0] text-[#071D36] shadow-sm rounded-tl-sm'
+                      }`}>
+                        {msg.text}
+                      </div>
+                      <span className="text-[9px] text-[#a0aab4] px-1">{formatTime(msg.created_at)}</span>
                     </div>
                   </div>
                 ))}
+
+                {/* Typing indicator */}
+                {isTyping && (
+                  <div className="flex gap-2 justify-start">
+                    <div className="w-7 h-7 bg-[#071D36] rounded-full flex items-center justify-center flex-shrink-0 overflow-hidden">
+                      <Image src="/veltrix-logo.png" alt="" width={18} height={18} className="object-contain brightness-0 invert" />
+                    </div>
+                    <div className="bg-white border border-[#e4e9f0] rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm">
+                      <div className="flex items-center gap-1">
+                        {[0,1,2].map(i => (
+                          <span key={i} className="w-1.5 h-1.5 bg-[#2687B4] rounded-full animate-bounce" style={{ animationDelay:`${i*0.15}s` }} />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Quick actions — only when no conversation */}
+                {messages.length <= 1 && !loading && (
+                  <div className="space-y-2 pt-2">
+                    <p className="text-xs text-[#a0aab4] text-center">Suggested questions</p>
+                    {QUICK_ACTIONS.map(qa => (
+                      <button key={qa.label} onClick={() => sendMessage(qa.label)}
+                        className="w-full flex items-center gap-2.5 bg-white border border-[#e4e9f0] hover:border-[#2687B4] hover:bg-[#DCECF7] rounded-xl p-3 text-xs font-medium text-[#071D36] transition-all text-left">
+                        <i className={`${qa.icon} text-[#2687B4] flex-shrink-0`} />
+                        {qa.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Quick actions */}
-              <div className="bg-white border-t border-[#e8edf4] px-3 py-2 flex gap-2 overflow-x-auto scrollbar-hide flex-shrink-0">
-                {quickActions.map((action) => (
-                  <button
-                    key={action.label}
-                    onClick={() => handleQuickAction(action.label)}
-                    className="flex-shrink-0 flex items-center gap-1.5 bg-[#F0F3F8] hover:bg-[#DCECF7] text-[#10233D] text-xs font-medium px-3 py-1.5 rounded-full transition-colors border border-[#e8edf4]"
-                  >
-                    <i className={`${action.icon} text-[#2687B4] text-xs`} />
-                    {action.label}
-                  </button>
-                ))}
-              </div>
+              {/* Error banner */}
+              {error && (
+                <div className="px-4 py-2 bg-amber-50 border-t border-amber-200 text-xs text-amber-700 flex items-center gap-2">
+                  <i className="fa-solid fa-triangle-exclamation flex-shrink-0" />{error}
+                </div>
+              )}
 
               {/* Input */}
-              <div className="bg-white border-t border-[#e8edf4] px-3 py-3 flex items-center gap-2 flex-shrink-0">
+              <div className="bg-white border-t border-[#e4e9f0] px-3 py-3 flex items-center gap-2 flex-shrink-0">
                 <input
+                  ref={inputRef}
                   type="text"
                   value={input}
-                  onChange={(e) => setInput(e.target.value)}
+                  onChange={e => { setInput(e.target.value); setError(''); }}
                   onKeyDown={handleKeyDown}
-                  placeholder="Type your message..."
-                  className="flex-1 bg-[#F0F3F8] text-[#10233D] placeholder-[#52657A] text-sm px-3 py-2 rounded-full outline-none border border-transparent focus:border-[#2687B4] transition-colors"
+                  placeholder="Ask the VELTRIX assistant…"
+                  disabled={loading}
+                  className="flex-1 bg-[#F0F3F8] text-[#071D36] placeholder-[#a0aab4] text-sm px-3.5 py-2.5 rounded-xl outline-none border border-transparent focus:border-[#2687B4] transition-colors disabled:opacity-50"
+                  aria-label="Message"
+                  maxLength={1000}
                 />
                 <button
                   onClick={() => sendMessage()}
-                  disabled={!input.trim()}
-                  className="w-9 h-9 bg-[#071D36] hover:bg-[#102B48] disabled:opacity-40 disabled:cursor-not-allowed rounded-full flex items-center justify-center transition-colors flex-shrink-0"
-                  aria-label="Send message"
+                  disabled={!input.trim() || loading}
+                  className="w-9 h-9 bg-[#071D36] hover:bg-[#102B48] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl flex items-center justify-center transition-colors flex-shrink-0"
+                  aria-label="Send"
                 >
-                  <i className="fa-solid fa-paper-plane text-white text-sm" />
+                  {loading
+                    ? <i className="fa-solid fa-spinner fa-spin text-white text-sm" />
+                    : <i className="fa-solid fa-paper-plane text-white text-sm" />}
                 </button>
               </div>
             </>

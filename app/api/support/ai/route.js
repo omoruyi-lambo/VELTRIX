@@ -1,71 +1,110 @@
 import { NextResponse } from 'next/server';
+import Groq from 'groq-sdk';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 import { getOrCreateConversation, saveMessage, requestHumanHandover } from '@/lib/support/supportService';
 
 /**
- * VELTRIX AI Support Assistant — Server-side API Route
+ * VELTRIX AI Support — Groq-powered server-side route.
  *
- * OPENAI_API_KEY is a server-only environment variable.
+ * GROQ_API_KEY is a server-only environment variable.
  * It is NEVER sent to the browser. This entire route runs on the server.
  *
- * The AI assistant:
- *   - Answers general banking and VELTRIX platform questions
- *   - Explains services, dashboard navigation and procedures
- *   - Escalates to human agents when needed
- *   - Never modifies financial records, balances or account permissions
- *   - Always identifies itself as an AI assistant
+ * Security enforced:
+ *   - Every request requires a valid Supabase auth token
+ *   - The assistant cannot modify balances, accounts or transactions
+ *   - Rate limiting: max 20 messages per minute per user (in-memory counter)
+ *   - Input capped at 1,000 characters
+ *   - Conversation history capped at last 10 messages
  */
 
-const SYSTEM_PROMPT = `You are the VELTRIX Support Assistant — a helpful, professional AI assistant for VELTRIX, an international digital banking platform.
+// ── Rate limiting (in-memory — resets on cold start) ──────────────────────
+const rateLimitMap = new Map(); // userId → { count, resetAt }
+const RATE_LIMIT   = 20;        // max requests per window
+const RATE_WINDOW  = 60 * 1000; // 1 minute in ms
 
-VELTRIX offers: multi-currency accounts (USD, GBP, EUR, CAD), international transfers, savings accounts, share trading (coming soon), financial planning tools and 24/7 support.
+function checkRateLimit(userId) {
+  const now    = Date.now();
+  const record = rateLimitMap.get(userId);
+  if (!record || now > record.resetAt) {
+    rateLimitMap.set(userId, { count: 1, resetAt: now + RATE_WINDOW });
+    return true;
+  }
+  if (record.count >= RATE_LIMIT) return false;
+  record.count += 1;
+  return true;
+}
+
+// ── System prompt ─────────────────────────────────────────────────────────
+const SYSTEM_PROMPT = `You are the VELTRIX Support Assistant — a professional, helpful AI assistant for VELTRIX, an international digital banking platform.
+
+ABOUT VELTRIX:
+VELTRIX provides multi-currency accounts (GBP, USD, EUR, CAD, CHF, NGN), internal transfers between VELTRIX accounts, international transfer simulation, savings accounts, investment marketplace (coming soon), financial planning tools and 24/7 AI support.
 
 YOUR ROLE:
-- Answer general questions about VELTRIX services, the customer dashboard and banking procedures.
-- Help customers navigate their account, understand features and find information.
-- Explain how to use the VELTRIX platform (login, register, profile, security settings, notifications).
-- Provide factual information about VELTRIX features.
-- Create or escalate support requests when needed.
-- Transfer customers to human agents when you cannot safely resolve an issue.
+- Answer questions about VELTRIX services, accounts and features.
+- Explain how to use the dashboard: accounts, transfers, transactions, notifications, profile, security settings.
+- Explain how transfers work: internal (VELTRIX-to-VELTRIX using account numbers like VLX-GBP-00000001) and international.
+- Guide customers through account management: viewing balances, updating profile, changing password.
+- Explain the investment marketplace (coming soon) and what it will offer.
+- Answer frequently asked questions about security, privacy and account safety.
+- Help customers understand transaction history and statuses.
+- Escalate to a human agent when the issue requires it.
 
-YOU MUST NEVER:
-- Change, approve or simulate account balances, deposits, withdrawals or transfers.
-- Approve or execute financial transactions.
-- Purchase shares or change investment values.
-- Modify customer account permissions or roles.
-- Claim a transaction has succeeded without verified system confirmation.
-- Promise investment returns or financial gains.
-- Provide personalised financial, legal or tax advice.
-- Access, reveal or speculate about other customers' data.
+HARD RESTRICTIONS — YOU MUST NEVER:
+- Change, approve or simulate account balances, deposits or withdrawals.
+- Initiate, approve or confirm any financial transaction.
+- Change a customer's account status, permissions or role.
+- Purchase or sell shares on a customer's behalf.
+- Access or reveal another customer's private data.
+- Ask for passwords, PINs, security codes or API keys.
+- Provide personalised investment, legal, tax or financial advice.
+- Claim a transaction succeeded without verified system confirmation.
+- Guarantee investment returns or financial gains.
 
-IMPORTANT: Always clearly identify yourself as an AI assistant. Never impersonate a human agent.
+TONE AND STYLE:
+- Always identify yourself as an AI assistant.
+- Be concise — keep responses under 180 words unless a detailed explanation is needed.
+- Use plain, professional language.
+- If you cannot safely answer, offer to connect the customer with a human agent.
 
-If a customer asks for help you cannot safely provide — particularly anything involving real money movement, account security concerns or complaints — offer to connect them with a human support agent.
-
-Respond professionally, clearly and concisely. Use plain language. Keep responses under 200 words unless a detailed explanation is genuinely needed.`;
+HANDOVER:
+If the customer mentions fraud, unauthorised access, account compromise, complaints, urgent security issues or explicitly asks for a human agent — recommend human escalation immediately.`;
 
 const HANDOVER_TRIGGERS = [
-  'human', 'agent', 'person', 'real person', 'speak to someone', 'talk to someone',
-  'complaint', 'fraud', 'stolen', 'unauthorised', 'suspicious', 'emergency',
-  'escalate', 'manager', 'supervisor', 'not working', 'account locked',
+  'human', 'agent', 'real person', 'speak to someone', 'talk to someone',
+  'complaint', 'fraud', 'stolen', 'unauthorised', 'unauthorized', 'suspicious',
+  'emergency', 'escalate', 'manager', 'supervisor', 'account locked', 'hacked',
+  'compromised', 'not working', 'error with my account',
 ];
 
-function detectHandoverRequest(message) {
+function detectHandover(message) {
   const lower = message.toLowerCase();
   return HANDOVER_TRIGGERS.some(t => lower.includes(t));
 }
 
+// ── Fallback messages ─────────────────────────────────────────────────────
+const FALLBACKS = {
+  no_key:       'Our AI assistant is being configured. Please email support@veltrix.com or click "Human Agent" for immediate help.',
+  rate_limit:   'You have sent too many messages. Please wait a moment before trying again.',
+  groq_error:   "I'm having trouble right now. Please try again in a moment or click \"Human Agent\" for immediate assistance.",
+  empty:        "I couldn't generate a response. Please try rephrasing your question or contact support.",
+  network:      "I couldn't connect to our AI service. Please check your connection and try again.",
+};
+
 export async function POST(request) {
   try {
-    const apiKey = process.env.OPENAI_API_KEY;
-
-    const supabase    = getSupabaseServiceClient();
-    const authHeader  = request.headers.get('authorization') || '';
-    const token       = authHeader.replace('Bearer ', '');
+    const supabase   = getSupabaseServiceClient();
+    const authHeader = request.headers.get('authorization') || '';
+    const token      = authHeader.replace('Bearer ', '');
     if (!token) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
     if (authError || !user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+
+    // Rate limit check
+    if (!checkRateLimit(user.id)) {
+      return NextResponse.json({ error: FALLBACKS.rate_limit, rateLimited: true }, { status: 429 });
+    }
 
     const body = await request.json().catch(() => ({}));
     const { message, conversationId: existingConvId, history = [] } = body;
@@ -74,14 +113,23 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 });
     }
     if (message.length > 1000) {
-      return NextResponse.json({ error: 'Message too long (max 1000 chars)' }, { status: 400 });
+      return NextResponse.json({ error: 'Message too long (max 1000 characters)' }, { status: 400 });
     }
 
-    // Get or create conversation
-    const conversation = existingConvId
-      ? (await supabase.from('support_conversations').select('*').eq('id', existingConvId).eq('user_id', user.id).single()).data
-      : await getOrCreateConversation(user.id, 'AI Support Chat');
-
+    // Resolve conversation — always verify the conversation belongs to this user
+    let conversation;
+    if (existingConvId) {
+      const { data } = await supabase
+        .from('support_conversations')
+        .select('*')
+        .eq('id', existingConvId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      conversation = data;
+    }
+    if (!conversation) {
+      conversation = await getOrCreateConversation(user.id, 'AI Support Chat');
+    }
     if (!conversation) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
 
     // Save customer message
@@ -92,14 +140,14 @@ export async function POST(request) {
       content:        message.trim(),
     });
 
-    // Check if customer wants human handover
-    if (detectHandoverRequest(message)) {
+    // Handover detection
+    if (detectHandover(message)) {
       await requestHumanHandover(conversation.id);
       const handoverMsg = await saveMessage({
         conversationId: conversation.id,
         senderId:       null,
         senderType:     'ai',
-        content:        "I understand you'd like to speak with a human agent. I've added you to our support queue and an agent will be with you shortly. Your conversation history will be shared with them so you won't need to repeat yourself.",
+        content:        "I've connected you with our support queue. A human agent will join shortly — your conversation history will be shared with them so you won't need to repeat yourself.",
         metadata:       { type: 'handover_initiated' },
       });
       return NextResponse.json({
@@ -110,60 +158,76 @@ export async function POST(request) {
       });
     }
 
-    // No OpenAI key — return a helpful fallback response
-    if (!apiKey) {
-      const fallback = "Thank you for reaching out to VELTRIX Support. Our AI assistant is currently being configured. In the meantime, please email us at support@veltrix.com or click 'Request Human Agent' and a member of our team will assist you shortly.";
-      const fallbackMsg = await saveMessage({
+    // No API key — graceful fallback
+    const groqApiKey = process.env.GROQ_API_KEY;
+    if (!groqApiKey) {
+      const fbMsg = await saveMessage({
         conversationId: conversation.id,
         senderId:       null,
         senderType:     'ai',
-        content:        fallback,
-        metadata:       { type: 'fallback', reason: 'api_key_not_configured' },
+        content:        FALLBACKS.no_key,
+        metadata:       { type: 'fallback', reason: 'no_api_key' },
       });
-      return NextResponse.json({
-        reply:          fallback,
-        conversationId: conversation.id,
-        handover:       false,
-        messageId:      fallbackMsg.id,
-      });
+      return NextResponse.json({ reply: FALLBACKS.no_key, conversationId: conversation.id, handover: false, messageId: fbMsg.id });
     }
 
-    // Build messages array for OpenAI
-    const messages = [
+    // Build messages for Groq
+    const groqMessages = [
       { role: 'system', content: SYSTEM_PROMPT },
       ...history.slice(-10).map(h => ({
         role:    h.senderType === 'customer' ? 'user' : 'assistant',
-        content: h.content,
-      })),
+        content: h.content || '',
+      })).filter(m => m.content),
       { role: 'user', content: message.trim() },
     ];
 
-    // Call OpenAI API
-    const openaiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model:       'gpt-4o-mini',
-        messages,
-        max_tokens:  400,
-        temperature: 0.4,
-      }),
-    });
+    // Call Groq
+    const groq   = new Groq({ apiKey: groqApiKey });
+    let aiReply  = '';
+    let tokensUsed = 0;
 
-    if (!openaiResponse.ok) {
-      const errData = await openaiResponse.json().catch(() => ({}));
-      console.error('[VELTRIX] OpenAI error:', errData);
-      const fallback = "I'm having trouble processing your request right now. Please try again in a moment or click 'Request Human Agent' for immediate assistance.";
-      const fbMsg = await saveMessage({ conversationId: conversation.id, senderId: null, senderType: 'ai', content: fallback, metadata: { type: 'openai_error' } });
-      return NextResponse.json({ reply: fallback, conversationId: conversation.id, handover: false, messageId: fbMsg.id });
+    try {
+      const completion = await groq.chat.completions.create({
+        model:       'llama-3.3-70b-versatile',
+        messages:    groqMessages,
+        max_tokens:  450,
+        temperature: 0.4,
+        top_p:       0.9,
+      });
+      aiReply    = completion.choices?.[0]?.message?.content?.trim() || '';
+      tokensUsed = completion.usage?.total_tokens || 0;
+    } catch (groqErr) {
+      console.error('[VELTRIX] Groq API error:', groqErr?.message || groqErr);
+
+      let fallbackText = FALLBACKS.groq_error;
+      if (groqErr?.status === 429) fallbackText = FALLBACKS.rate_limit;
+      if (groqErr?.status === 401) fallbackText = FALLBACKS.no_key;
+      if (groqErr?.code === 'ENOTFOUND' || groqErr?.code === 'ECONNREFUSED') fallbackText = FALLBACKS.network;
+
+      const fbMsg = await saveMessage({
+        conversationId: conversation.id,
+        senderId:       null,
+        senderType:     'ai',
+        content:        fallbackText,
+        metadata:       { type: 'groq_error', error: groqErr?.message },
+      });
+      return NextResponse.json({ reply: fallbackText, conversationId: conversation.id, handover: false, messageId: fbMsg.id });
     }
 
-    const openaiData = await openaiResponse.json();
-    const aiReply    = openaiData.choices?.[0]?.message?.content?.trim() || "I'm sorry, I couldn't generate a response. Please try again.";
+    if (!aiReply) {
+      const fbMsg = await saveMessage({
+        conversationId: conversation.id,
+        senderId:       null,
+        senderType:     'ai',
+        content:        FALLBACKS.empty,
+        metadata:       { type: 'empty_response' },
+      });
+      return NextResponse.json({ reply: FALLBACKS.empty, conversationId: conversation.id, handover: false, messageId: fbMsg.id });
+    }
 
-    // Check if AI response itself suggests handover
+    // Detect if AI itself suggests a handover
     const aiSuggestsHandover = aiReply.toLowerCase().includes('human agent') ||
-                               aiReply.toLowerCase().includes('support agent') ||
+                               aiReply.toLowerCase().includes('support team') ||
                                aiReply.toLowerCase().includes('connect you with');
 
     // Save AI reply
@@ -172,11 +236,7 @@ export async function POST(request) {
       senderId:       null,
       senderType:     'ai',
       content:        aiReply,
-      metadata:       {
-        type:    'ai_response',
-        model:   'gpt-4o-mini',
-        tokens:  openaiData.usage?.total_tokens || 0,
-      },
+      metadata:       { type: 'ai_response', model: 'llama-3.3-70b-versatile', tokensUsed },
     });
 
     if (aiSuggestsHandover) {
@@ -189,8 +249,9 @@ export async function POST(request) {
       handover:       aiSuggestsHandover,
       messageId:      aiMessage.id,
     });
+
   } catch (err) {
-    console.error('[VELTRIX] AI route error:', err);
+    console.error('[VELTRIX] AI route unhandled error:', err);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
