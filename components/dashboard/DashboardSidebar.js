@@ -36,7 +36,7 @@ const NAV = [
     section: 'SUPPORT',
     items: [
       { label: 'Notifications', href: '/dashboard/notifications', icon: 'fa-solid fa-bell' },
-      { label: 'Support',       href: '/dashboard/support',       icon: 'fa-solid fa-headset' },
+      { label: 'Live Chat',     href: '/dashboard/support',       icon: 'fa-solid fa-comments' },
     ],
   },
   {
