@@ -7,9 +7,10 @@ import Link from 'next/link';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
 const NAV = [
-  { label: 'Support Queue',    href: '/admin/support',             icon: 'fa-solid fa-headset' },
-  { label: 'All Conversations',href: '/admin/support?tab=all',    icon: 'fa-solid fa-comments' },
-  { label: 'Resolved',         href: '/admin/support?tab=resolved',icon: 'fa-solid fa-circle-check' },
+  { label: 'Support Queue',     href: '/admin/support',   icon: 'fa-solid fa-headset' },
+  { label: 'All Conversations', href: '/admin/support',   icon: 'fa-solid fa-comments' },
+  { label: 'Transfers',         href: '/admin/transfers', icon: 'fa-solid fa-arrow-right-arrow-left' },
+  { label: 'Resolved',          href: '/admin/support',   icon: 'fa-solid fa-circle-check' },
 ];
 
 export default function AdminLayout({ children }) {
