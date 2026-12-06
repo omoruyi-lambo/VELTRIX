@@ -7,16 +7,31 @@ import Link from 'next/link';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
 const NAV = [
-  { label: 'Support Queue',     href: '/admin/support',   icon: 'fa-solid fa-headset' },
-  { label: 'All Conversations', href: '/admin/support',   icon: 'fa-solid fa-comments' },
-  { label: 'Transfers',         href: '/admin/transfers', icon: 'fa-solid fa-arrow-right-arrow-left' },
-  { label: 'Resolved',          href: '/admin/support',   icon: 'fa-solid fa-circle-check' },
+  {
+    section: 'OVERVIEW',
+    items: [
+      { label: 'Balance Management', href: '/admin/balance',    icon: 'fa-solid fa-scale-balanced' },
+      { label: 'Adjustment History', href: '/admin/customers',  icon: 'fa-solid fa-clock-rotate-left' },
+    ],
+  },
+  {
+    section: 'TRANSFERS',
+    items: [
+      { label: 'All Transfers',  href: '/admin/transfers', icon: 'fa-solid fa-arrow-right-arrow-left' },
+    ],
+  },
+  {
+    section: 'SUPPORT',
+    items: [
+      { label: 'Support Queue',  href: '/admin/support',  icon: 'fa-solid fa-headset' },
+    ],
+  },
 ];
 
 export default function AdminLayout({ children }) {
   const router   = useRouter();
   const pathname = usePathname();
-  const [agent,   setAgent]   = useState(null);
+  const [admin,   setAdmin]   = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -27,21 +42,36 @@ export default function AdminLayout({ children }) {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { router.replace('/login'); return; }
 
-      // Check if user is a support agent
-      const { data: agentRecord } = await supabase
-        .from('support_agents')
-        .select('*')
+      // Check institution_members (admin/operations/compliance/approver)
+      const { data: member } = await supabase
+        .from('institution_members')
+        .select('role, institution_id, status')
         .eq('user_id', session.user.id)
+        .in('role', ['admin','operations','compliance','approver'])
+        .eq('status', 'active')
         .maybeSingle();
 
-      if (!agentRecord) {
-        // Not an agent — redirect to customer dashboard
-        router.replace('/dashboard');
+      if (member) {
+        setAdmin({ displayName: session.user.email?.split('@')[0] || 'Admin', role: member.role, email: session.user.email });
+        setLoading(false);
         return;
       }
 
-      setAgent({ ...agentRecord, email: session.user.email });
-      setLoading(false);
+      // Also allow support_agents
+      const { data: agentRecord } = await supabase
+        .from('support_agents')
+        .select('display_name, is_active')
+        .eq('user_id', session.user.id)
+        .maybeSingle();
+
+      if (agentRecord && agentRecord.is_active) {
+        setAdmin({ displayName: agentRecord.display_name || 'Agent', role: 'agent', email: session.user.email });
+        setLoading(false);
+        return;
+      }
+
+      // Not authorised — redirect to customer dashboard
+      router.replace('/dashboard');
     }
 
     init();
@@ -65,7 +95,7 @@ export default function AdminLayout({ children }) {
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#071D36]">
             <i className="fa-solid fa-spinner fa-spin text-[#2687B4] text-2xl" />
           </div>
-          <p className="text-sm text-[#52657A]">Loading agent dashboard…</p>
+          <p className="text-sm text-[#52657A]">Loading admin dashboard…</p>
         </div>
       </div>
     );
@@ -82,32 +112,37 @@ export default function AdminLayout({ children }) {
         </div>
 
         <div className="px-3 py-3 border-b border-white/8">
-          <div className="flex items-center gap-2 px-3 py-2">
-            <div className="w-7 h-7 rounded-full bg-[#2687B4] flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-              {agent?.display_name?.[0]?.toUpperCase() || 'A'}
+          <div className="flex items-center gap-2.5 px-3 py-2">
+            <div className="w-8 h-8 rounded-full bg-[#2687B4] flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+              {admin?.displayName?.[0]?.toUpperCase() || 'A'}
             </div>
             <div className="min-w-0">
-              <p className="text-white text-xs font-semibold truncate">{agent?.display_name || 'Agent'}</p>
-              <p className="text-white/40 text-[10px]">Support Agent</p>
+              <p className="text-white text-xs font-semibold truncate">{admin?.displayName || 'Admin'}</p>
+              <p className="text-white/40 text-[10px] capitalize">{admin?.role || 'admin'}</p>
             </div>
           </div>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-0.5">
-          <p className="text-white/25 text-[10px] font-semibold uppercase tracking-widest px-3 mb-2">Support</p>
-          {NAV.map((item) => {
-            const active = pathname === item.href || (pathname === '/admin/support' && item.href === '/admin/support');
-            return (
-              <Link key={item.label} href={item.href}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                  active ? 'bg-[#2687B4] text-white' : 'text-white/60 hover:text-white hover:bg-white/8'
-                }`}
-              >
-                <i className={`${item.icon} w-4 text-center flex-shrink-0`} />
-                {item.label}
-              </Link>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5 scrollbar-hide">
+          {NAV.map(group => (
+            <div key={group.section}>
+              <p className="text-white/25 text-[10px] font-semibold uppercase tracking-widest px-3 mb-1.5">{group.section}</p>
+              <div className="space-y-0.5">
+                {group.items.map(item => {
+                  const active = pathname === item.href;
+                  return (
+                    <Link key={item.href} href={item.href}
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                        active ? 'bg-[#2687B4] text-white' : 'text-white/60 hover:text-white hover:bg-white/8'
+                      }`}>
+                      <i className={`${item.icon} w-4 text-center flex-shrink-0 text-sm`} />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         <div className="p-3 border-t border-white/8 space-y-1">
@@ -124,21 +159,19 @@ export default function AdminLayout({ children }) {
 
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top bar */}
         <header className="h-14 bg-white border-b border-[#e4e9f0] flex items-center px-5 gap-4 flex-shrink-0">
           <div className="flex-1">
             <p className="text-xs text-[#52657A]">
               <span className="font-semibold text-[#071D36]">VELTRIX</span>
               <span className="mx-1.5 text-[#c8d3de]">/</span>
-              Agent Dashboard
+              Admin Dashboard
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs text-[#52657A]">
             <span className="w-2 h-2 rounded-full bg-green-500" />
-            {agent?.display_name}
+            {admin?.displayName}
           </div>
         </header>
-
         <main className="flex-1 overflow-y-auto px-5 py-5">{children}</main>
       </div>
     </div>
