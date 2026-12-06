@@ -15,7 +15,7 @@ async function getUser(supabase, request) {
   return error ? null : user;
 }
 
-/** GET /api/transfers — customer transfer history */
+/** GET /api/transfers */
 export async function GET(request) {
   try {
     const supabase = getSupabaseServiceClient();
@@ -27,13 +27,13 @@ export async function GET(request) {
     const offset = parseInt(searchParams.get('offset') || '0',  10);
 
     const transfers = await getCustomerTransfers(user.id, limit, offset);
-    return NextResponse.json({ transfers, isSimulation: true });
+    return NextResponse.json({ transfers });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
 
-/** POST /api/transfers — submit a simulated transfer */
+/** POST /api/transfers */
 export async function POST(request) {
   try {
     const supabase = getSupabaseServiceClient();
@@ -42,28 +42,24 @@ export async function POST(request) {
 
     const body = await request.json().catch(() => ({}));
     const {
-      transferType,       // 'internal' | 'international'
+      transferType,
       senderAccountId,
       amountMinor,
       destinationCurrency,
       description,
       transferReference,
       beneficiaryId,
-      // Internal
       recipientAccountId,
-      // International
       recipientName,
       recipientAccountNumber,
       recipientBankName,
       recipientCountry,
       recipientIban,
       recipientBic,
-      // Idempotency
       idempotencyKey,
     } = body;
 
-    // ── Input validation ──
-    if (!senderAccountId)     return NextResponse.json({ error: 'senderAccountId required' }, { status: 400 });
+    if (!senderAccountId) return NextResponse.json({ error: 'senderAccountId required' }, { status: 400 });
     if (!amountMinor || !Number.isInteger(amountMinor) || amountMinor <= 0) {
       return NextResponse.json({ error: 'amountMinor must be a positive integer' }, { status: 400 });
     }
@@ -71,7 +67,7 @@ export async function POST(request) {
       return NextResponse.json({ error: 'transferType must be internal or international' }, { status: 400 });
     }
 
-    // ── Verify sender account ownership and status ──
+    // Verify sender account ownership
     const { data: senderAccount } = await supabase
       .from('financial_accounts')
       .select('id, user_id, currency_code, status, account_number')
@@ -84,25 +80,24 @@ export async function POST(request) {
       return NextResponse.json({ error: `Account is ${senderAccount.status} and cannot be used for transfers` }, { status: 400 });
     }
 
-    // ── Check simulated balance ──
+    // Verify balance exists
     const bal = await getSimBalance(senderAccountId);
-    if (!bal) return NextResponse.json({ error: 'No simulated balance found for this account. Contact support.' }, { status: 400 });
+    if (!bal) return NextResponse.json({ error: 'No balance found for this account. Contact support.' }, { status: 400 });
 
-    const iKey = idempotencyKey || generateIdempotencyKey('SIM');
+    const iKey = idempotencyKey || generateIdempotencyKey('TXN');
 
     if (transferType === 'internal') {
-      if (!recipientAccountId) return NextResponse.json({ error: 'recipientAccountId required for internal transfer' }, { status: 400 });
+      if (!recipientAccountId) return NextResponse.json({ error: 'recipientAccountId required' }, { status: 400 });
 
-      // Fetch recipient account
       const { data: recipientAccount } = await supabase
         .from('financial_accounts')
-        .select('id, user_id, currency_code, status, account_number')
+        .select('id, user_id, currency_code, status, account_number, account_holder')
         .eq('id', recipientAccountId)
         .maybeSingle();
 
       if (!recipientAccount) return NextResponse.json({ error: 'Recipient account not found' }, { status: 404 });
-      if (recipientAccount.status === 'closed' || recipientAccount.status === 'frozen') {
-        return NextResponse.json({ error: 'Recipient account is not eligible to receive transfers' }, { status: 400 });
+      if (['closed','frozen','suspended'].includes(recipientAccount.status)) {
+        return NextResponse.json({ error: 'Recipient account cannot receive transfers' }, { status: 400 });
       }
 
       const result = await executeInternalSimTransfer({
@@ -112,15 +107,15 @@ export async function POST(request) {
         amountMinor,
         recipientAccountId,
         recipientUserId:     recipientAccount.user_id,
-        recipientName:       body.recipientName || 'VELTRIX Customer',
+        recipientName:       recipientName || recipientAccount.account_holder || 'VELTRIX Customer',
         destinationCurrency: destinationCurrency || recipientAccount.currency_code,
         description,
         transferReference,
         beneficiaryId,
-        idempotencyKey:      iKey,
+        idempotencyKey: iKey,
       });
 
-      return NextResponse.json({ ...result, isSimulation: true, notice: 'VELTRIX DEMO: Simulated transfer. No real funds moved.' });
+      return NextResponse.json(result);
     }
 
     // International
@@ -141,12 +136,12 @@ export async function POST(request) {
       description,
       transferReference,
       beneficiaryId,
-      idempotencyKey:        iKey,
+      idempotencyKey: iKey,
     });
 
-    return NextResponse.json({ ...result, isSimulation: true, notice: 'VELTRIX DEMO: Simulated transfer. No real funds moved.' });
+    return NextResponse.json(result);
   } catch (err) {
-    if (err.message.includes('Insufficient simulated balance')) {
+    if (err.message.toLowerCase().includes('insufficient')) {
       return NextResponse.json({ error: err.message }, { status: 422 });
     }
     return NextResponse.json({ error: err.message }, { status: 500 });

@@ -28,31 +28,17 @@ function statusBadge(status) {
   return map[status] || map.closed;
 }
 
-function formatMinor(amountMinor, currencyCode) {
-  if (amountMinor === null || amountMinor === undefined) return null;
-  const places  = { JPY: 0 }[currencyCode] ?? 2;
-  const divisor = Math.pow(10, places);
-  const symbol  = CURRENCY_META[currencyCode]?.symbol || currencyCode;
-  return `${symbol}${(amountMinor / divisor).toLocaleString('en-GB', { minimumFractionDigits: places, maximumFractionDigits: places })}`;
-}
-
-function BalanceBlock({ label, amountMinor, currencyCode, pending = false }) {
-  if (amountMinor === null || amountMinor === undefined) return null;
-  const formatted = formatMinor(amountMinor, currencyCode);
-  return (
-    <div className="bg-[#F0F3F8] rounded-xl p-3 flex flex-col gap-0.5">
-      <p className="text-[10px] text-[#52657A] uppercase tracking-wider font-medium">{label}</p>
-      <p className={`text-base font-bold ${pending ? 'text-amber-700' : 'text-[#071D36]'}`}>
-        {formatted}
-      </p>
-    </div>
-  );
+function fmt(minor, code) {
+  if (minor === null || minor === undefined) return null;
+  const sym = CURRENCY_META[code]?.symbol || code + ' ';
+  return `${sym}${(minor / 100).toLocaleString('en-GB', { minimumFractionDigits:2, maximumFractionDigits:2 })}`;
 }
 
 export default function AccountsPage() {
-  const [accounts, setAccounts] = useState([]);
-  const [loading,  setLoading]  = useState(true);
-  const [profile,  setProfile]  = useState(null);
+  const [accounts,     setAccounts]     = useState([]);
+  const [simBalances,  setSimBalances]  = useState({});
+  const [loading,      setLoading]      = useState(true);
+  const [profile,      setProfile]      = useState(null);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -61,16 +47,16 @@ export default function AccountsPage() {
     async function load() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { setLoading(false); return; }
+      const tok = session.access_token;
 
       const [{ data: accts }, { data: prof }] = await Promise.all([
         supabase
           .from('financial_accounts')
           .select(`
             id, account_number, account_reference, account_type, currency_code,
-            status, kyc_status, account_holder, display_name, masked_number,
+            status, kyc_status, account_holder, display_name,
             sort_code, iban, bic, provider_account_id, created_at,
-            account_limits (transfer_daily_minor, withdrawal_daily_minor, deposit_daily_minor, currency_code),
-            balance_snapshots (available_minor, pending_minor, booked_minor, snapshot_at, source)
+            account_limits (transfer_daily_minor, withdrawal_daily_minor, deposit_daily_minor, currency_code)
           `)
           .eq('user_id', session.user.id)
           .order('created_at', { ascending: false }),
@@ -79,6 +65,18 @@ export default function AccountsPage() {
 
       setAccounts(accts || []);
       setProfile(prof || {});
+
+      // Load internal ledger balances for each account
+      const balMap = {};
+      await Promise.all((accts || []).map(async acc => {
+        const r = await fetch(`/api/transfers/balance?accountId=${acc.id}`, {
+          headers: { Authorization: `Bearer ${tok}` },
+        });
+        const d = await r.json().catch(() => ({}));
+        balMap[acc.id] = d.balance ?? null;
+      }));
+      setSimBalances(balMap);
+
       setLoading(false);
     }
     load();
@@ -97,15 +95,6 @@ export default function AccountsPage() {
         breadcrumb={[{ label: 'My Accounts' }]}
       />
 
-      {/* Info notice */}
-      <div className="flex items-start gap-3 bg-[#DCECF7] border border-[#b8d8ef] rounded-xl p-4 text-sm text-[#1a5a82]">
-        <i className="fa-solid fa-circle-info mt-0.5 flex-shrink-0 text-sm" />
-        <span>
-          Balances are sourced exclusively from our authorised banking provider and updated in real time once your account is active.
-          Contact support if you have questions about your account status.
-        </span>
-      </div>
-
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 animate-pulse">
           {[...Array(2)].map((_, i) => (
@@ -117,7 +106,7 @@ export default function AccountsPage() {
           <EmptyState
             icon="fa-solid fa-wallet"
             title="No accounts yet"
-            description="Your VELTRIX accounts will appear here once your account setup has been completed by our onboarding team."
+            description="Your VELTRIX account is being set up. Please check back shortly or contact support."
             actionHref="/dashboard/support"
             actionLabel="Contact Support"
           />
@@ -125,9 +114,9 @@ export default function AccountsPage() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           {accounts.map((acc) => {
-            const meta      = CURRENCY_META[acc.currency_code] || {};
-            const latestBal = acc.balance_snapshots?.[0] || null;
-            const limits    = acc.account_limits;
+            const meta   = CURRENCY_META[acc.currency_code] || {};
+            const bal    = simBalances[acc.id];
+            const limits = acc.account_limits;
 
             return (
               <div key={acc.id} className="bg-white rounded-2xl border border-[#e4e9f0] hover:shadow-md transition-all overflow-hidden">
@@ -155,41 +144,32 @@ export default function AccountsPage() {
                   <div className="bg-white/8 border border-white/10 rounded-xl px-4 py-3">
                     <p className="text-white/40 text-[10px] uppercase tracking-wider mb-1">Account Number</p>
                     <p className="text-white font-mono text-sm tracking-widest font-semibold">
-                      {acc.account_number || acc.masked_number || '•••• •••• •••• ••••'}
+                      {acc.account_number || acc.account_reference || '—'}
                     </p>
-                    {acc.account_holder && (
-                      <p className="text-white/50 text-xs mt-1">{acc.account_holder}</p>
-                    )}
+                    <p className="text-white/50 text-xs mt-1">
+                      {acc.account_holder || holderName}
+                    </p>
                   </div>
                 </div>
 
                 {/* Card body */}
                 <div className="px-6 py-5 space-y-4">
 
-                  {/* Balances */}
-                  {latestBal ? (
-                    <div>
-                      <p className="text-xs font-semibold text-[#52657A] uppercase tracking-wider mb-2">Balances</p>
-                      <div className="grid grid-cols-3 gap-2">
-                        <BalanceBlock label="Available" amountMinor={latestBal.available_minor} currencyCode={acc.currency_code} />
-                        <BalanceBlock label="Pending"   amountMinor={latestBal.pending_minor}   currencyCode={acc.currency_code} pending />
-                        <BalanceBlock label="Booked"    amountMinor={latestBal.booked_minor}    currencyCode={acc.currency_code} />
-                      </div>
-                      <p className="text-[10px] text-[#a0aab4] mt-1.5 flex items-center gap-1">
-                        <i className="fa-solid fa-clock text-[8px]" />
-                        Updated {new Date(latestBal.snapshot_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                        {latestBal.source === 'provider' && <span className="ml-1 text-green-600 font-semibold">· Provider verified</span>}
-                      </p>
+                  {/* Balance */}
+                  {bal !== null && bal !== undefined ? (
+                    <div className="bg-[#F0F3F8] rounded-xl p-4">
+                      <p className="text-xs font-medium text-[#52657A] uppercase tracking-wider mb-1">Available Balance</p>
+                      <p className="text-2xl font-bold text-[#071D36]">{fmt(bal, acc.currency_code)}</p>
                     </div>
                   ) : (
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-700 flex items-start gap-2">
-                      <i className="fa-solid fa-triangle-exclamation mt-0.5 flex-shrink-0" />
-                      <span>Balance will be available once your account is active and connected to our banking provider.</span>
+                    <div className="bg-[#F0F3F8] rounded-xl p-4 text-xs text-[#52657A] flex items-center gap-2">
+                      <i className="fa-solid fa-clock text-[#2687B4] flex-shrink-0" />
+                      Balance will be available shortly.
                     </div>
                   )}
 
                   {/* Account details */}
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {acc.sort_code && (
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-[#52657A]">Sort Code</span>
@@ -214,17 +194,19 @@ export default function AccountsPage() {
                     </div>
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-[#52657A]">KYC Status</span>
-                      <span className={`font-semibold ${
+                      <span className={`font-semibold capitalize ${
                         acc.kyc_status === 'verified' ? 'text-green-600' :
                         acc.kyc_status === 'pending'  ? 'text-amber-600' :
                         'text-[#52657A]'
                       }`}>
-                        {acc.kyc_status?.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()) || 'Not started'}
+                        {(acc.kyc_status || 'Not started').replace('_', ' ')}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-[#52657A]">Opened</span>
-                      <span className="text-[#071D36]">{new Date(acc.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                      <span className="text-[#071D36]">
+                        {new Date(acc.created_at).toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' })}
+                      </span>
                     </div>
                   </div>
 
@@ -235,25 +217,26 @@ export default function AccountsPage() {
                       {limits.transfer_daily_minor > 0 && (
                         <div className="flex justify-between">
                           <span className="text-[#52657A]">Transfer</span>
-                          <span className="font-semibold text-[#071D36]">{formatMinor(limits.transfer_daily_minor, acc.currency_code)}</span>
+                          <span className="font-semibold text-[#071D36]">{fmt(limits.transfer_daily_minor, acc.currency_code)}</span>
                         </div>
                       )}
                       {limits.withdrawal_daily_minor > 0 && (
                         <div className="flex justify-between">
                           <span className="text-[#52657A]">Withdrawal</span>
-                          <span className="font-semibold text-[#071D36]">{formatMinor(limits.withdrawal_daily_minor, acc.currency_code)}</span>
+                          <span className="font-semibold text-[#071D36]">{fmt(limits.withdrawal_daily_minor, acc.currency_code)}</span>
                         </div>
                       )}
                     </div>
                   )}
 
-                  {/* Not provider active notice */}
-                  {!acc.provider_account_id && acc.status === 'pending' && (
-                    <div className="flex items-start gap-2 text-xs text-[#52657A] bg-[#F0F3F8] rounded-xl p-3">
-                      <i className="fa-solid fa-clock text-[#2687B4] mt-0.5 flex-shrink-0" />
-                      <span>Account is pending activation by our banking provider. You will be notified when it is ready.</span>
-                    </div>
-                  )}
+                  {/* CTA */}
+                  <Link
+                    href="/dashboard/transfers"
+                    className="flex items-center justify-center gap-2 w-full bg-[#071D36] hover:bg-[#102B48] text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
+                  >
+                    <i className="fa-solid fa-arrow-right-arrow-left text-xs" />
+                    Send Money
+                  </Link>
                 </div>
               </div>
             );
@@ -261,11 +244,10 @@ export default function AccountsPage() {
         </div>
       )}
 
-      {/* Support link */}
       <div className="flex items-center justify-center pt-2">
         <Link href="/dashboard/support" className="inline-flex items-center gap-2 text-sm text-[#52657A] hover:text-[#071D36] transition-colors">
           <i className="fa-solid fa-headset text-xs text-[#2687B4]" />
-          Questions about your accounts? Chat with support
+          Need help with your account?
         </Link>
       </div>
     </div>

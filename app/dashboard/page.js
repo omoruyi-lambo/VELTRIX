@@ -207,7 +207,7 @@ export default function DashboardPage() {
                   </p>
                   {bal !== null && bal !== undefined ? (
                     <div className="bg-[#F0F3F8] rounded-xl px-3 py-2 mb-3">
-                      <p className="text-[10px] text-[#52657A] uppercase tracking-wider">Sim Balance</p>
+                      <p className="text-[10px] text-[#52657A] uppercase tracking-wider">Balance</p>
                       <p className="text-sm font-bold text-[#071D36]">{formatMinor(bal, acc.currency_code)}</p>
                     </div>
                   ) : null}

@@ -8,94 +8,95 @@ import Link from 'next/link';
 const CURRENCIES = ['GBP','USD','EUR','CAD','CHF','NGN','AUD','SGD'];
 const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$' };
 
-function formatMinor(minor, currency) {
+function fmt(minor, currency) {
   if (minor === null || minor === undefined) return '—';
-  const sym = CURRENCY_SYMBOLS[currency] || currency;
-  return `${sym}${(minor / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const sym = CURRENCY_SYMBOLS[currency] || currency + ' ';
+  return `${sym}${(minor / 100).toLocaleString('en-GB', { minimumFractionDigits:2, maximumFractionDigits:2 })}`;
 }
 
-const SIM_NOTICE = 'VELTRIX DEMO: Transfers are simulated for demonstration purposes. No real funds are moved.';
-
-const STEPS = ['details', 'review', 'success'];
+const inputCls = 'w-full rounded-xl border border-[#dce3ec] text-sm text-[#071D36] placeholder-[#a0aab4] px-4 py-3 outline-none focus:border-[#2687B4] focus:ring-2 focus:ring-[#DCECF7] transition-all bg-white';
 
 export default function TransfersPage() {
-  const [step,            setStep]            = useState('details');
-  const [transferType,    setTransferType]    = useState('internal');
-  const [accounts,        setAccounts]        = useState([]);
-  const [beneficiaries,   setBeneficiaries]   = useState([]);
-  const [simBalances,     setSimBalances]      = useState({});
-  const [loading,         setLoading]         = useState(true);
-  const [submitting,      setSubmitting]      = useState(false);
-  const [error,           setError]           = useState('');
-  const [result,          setResult]          = useState(null);
-  const [fxData,          setFxData]          = useState(null);
-  const [fxLoading,       setFxLoading]       = useState(false);
-  const [showAddBenef,    setShowAddBenef]    = useState(false);
-  const [savingBenef,     setSavingBenef]     = useState(false);
+  const [step,          setStep]          = useState('details'); // details | review | success
+  const [transferType,  setTransferType]  = useState('internal');
+  const [accounts,      setAccounts]      = useState([]);
+  const [beneficiaries, setBeneficiaries] = useState([]);
+  const [balances,      setBalances]      = useState({});
+  const [loading,       setLoading]       = useState(true);
+  const [submitting,    setSubmitting]    = useState(false);
+  const [error,         setError]         = useState('');
+  const [result,        setResult]        = useState(null);
+  const [fxData,        setFxData]        = useState(null);
+  const [fxLoading,     setFxLoading]     = useState(false);
+  const [showBenefForm, setShowBenefForm] = useState(false);
+  const [savingBenef,   setSavingBenef]   = useState(false);
 
-  // Form state
+  // Recipient lookup state (internal transfers)
+  const [recipientNumber,  setRecipientNumber]  = useState('');
+  const [recipientLookup,  setRecipientLookup]  = useState(null); // { accountId, accountHolder, currencyCode, accountNumber }
+  const [lookingUp,        setLookingUp]         = useState(false);
+  const [lookupError,      setLookupError]       = useState('');
+
   const [form, setForm] = useState({
-    senderAccountId:       '',
-    amountMinor:           '',
-    amountDisplay:         '',
-    destinationCurrency:   'GBP',
-    description:           '',
-    transferReference:     '',
-    beneficiaryId:         '',
-    // Internal
-    recipientAccountId:    '',
-    // International
-    recipientName:         '',
-    recipientAccountNumber:'',
-    recipientBankName:     '',
-    recipientCountry:      '',
-    recipientIban:         '',
-    recipientBic:          '',
+    senderAccountId:        '',
+    amountDisplay:          '',
+    destinationCurrency:    'GBP',
+    description:            '',
+    transferReference:      '',
+    beneficiaryId:          '',
+    // International only
+    recipientName:          '',
+    recipientAccountNumber: '',
+    recipientBankName:      '',
+    recipientCountry:       '',
+    recipientIban:          '',
+    recipientBic:           '',
   });
 
-  // New beneficiary form
   const [newBenef, setNewBenef] = useState({
-    nickname: '', recipientName: '', bankName: '', accountNumber: '',
-    sortCode: '', iban: '', bic: '', currencyCode: 'GBP', countryCode: '',
+    nickname:'', recipientName:'', bankName:'', accountNumber:'',
+    iban:'', bic:'', currencyCode:'GBP', countryCode:'',
   });
 
   const getToken = useCallback(async () => {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return null;
-    const { data } = await supabase.auth.getSession();
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return null;
+    const { data } = await sb.auth.getSession();
     return data?.session?.access_token || null;
   }, []);
 
-  // Load accounts and beneficiaries
+  // Initial load
   useEffect(() => {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) { setLoading(false); return; }
-
+    const sb = getSupabaseBrowserClient();
+    if (!sb) { setLoading(false); return; }
     async function load() {
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session } } = await sb.auth.getSession();
       if (!session) { setLoading(false); return; }
+      const tok = session.access_token;
 
       const [{ data: accts }, { data: benefs }] = await Promise.all([
-        supabase.from('financial_accounts').select('id, account_number, currency_code, status, display_name').eq('user_id', session.user.id).in('status', ['active','pending']),
-        supabase.from('beneficiaries').select('*').eq('user_id', session.user.id).eq('is_active', true).order('created_at', { ascending: false }),
+        sb.from('financial_accounts')
+          .select('id, account_number, currency_code, status, display_name, account_holder')
+          .eq('user_id', session.user.id)
+          .in('status', ['active','pending']),
+        sb.from('beneficiaries')
+          .select('*').eq('user_id', session.user.id).eq('is_active', true)
+          .order('created_at', { ascending: false }),
       ]);
 
       setAccounts(accts || []);
       setBeneficiaries(benefs || []);
 
-      // Load sim balances
-      const token = session.access_token;
-      const balPromises = (accts || []).map(async (acc) => {
-        const res = await fetch(`/api/transfers/balance?accountId=${acc.id}`, { headers: { Authorization: `Bearer ${token}` } });
-        const d   = await res.json();
-        return [acc.id, d.balance];
-      });
-      const balResults = await Promise.all(balPromises);
+      // Load balances
       const balMap = {};
-      balResults.forEach(([id, bal]) => { balMap[id] = bal; });
-      setSimBalances(balMap);
+      await Promise.all((accts || []).map(async acc => {
+        const r = await fetch(`/api/transfers/balance?accountId=${acc.id}`, { headers: { Authorization: `Bearer ${tok}` } });
+        const d = await r.json().catch(() => ({}));
+        balMap[acc.id] = d.balance ?? null;
+      }));
+      setBalances(balMap);
 
-      if (accts?.length > 0) {
+      if (accts?.length) {
         setForm(f => ({ ...f, senderAccountId: accts[0].id, destinationCurrency: accts[0].currency_code }));
       }
       setLoading(false);
@@ -103,78 +104,83 @@ export default function TransfersPage() {
     load();
   }, []);
 
-  // Fetch FX when sender/amount/currency changes
+  // FX calculation on amount / currency change
   useEffect(() => {
-    const senderAcc = accounts.find(a => a.id === form.senderAccountId);
-    if (!senderAcc || !form.amountDisplay) { setFxData(null); return; }
-
-    const amountMinor = Math.round(parseFloat(form.amountDisplay.replace(/,/g,'')) * 100);
-    if (!amountMinor || amountMinor <= 0) { setFxData(null); return; }
-
+    const sender = accounts.find(a => a.id === form.senderAccountId);
+    if (!sender || !form.amountDisplay) { setFxData(null); return; }
+    const minor = Math.round(parseFloat(form.amountDisplay.replace(/,/g,'')) * 100);
+    if (!minor || minor <= 0) { setFxData(null); return; }
     setFxLoading(true);
-    const timer = setTimeout(async () => {
+    const t = setTimeout(async () => {
       try {
-        const res  = await fetch(`/api/transfers/fx?from=${senderAcc.currency_code}&to=${form.destinationCurrency}&amount=${amountMinor}`);
-        const data = await res.json();
-        setFxData(data);
+        const r = await fetch(`/api/transfers/fx?from=${sender.currency_code}&to=${form.destinationCurrency}&amount=${minor}`);
+        setFxData(await r.json());
       } catch { setFxData(null); }
       finally { setFxLoading(false); }
-    }, 500);
-    return () => clearTimeout(timer);
+    }, 400);
+    return () => clearTimeout(t);
   }, [form.senderAccountId, form.amountDisplay, form.destinationCurrency, accounts]);
 
   // Auto-fill from beneficiary
   useEffect(() => {
     if (!form.beneficiaryId) return;
-    const benef = beneficiaries.find(b => b.id === form.beneficiaryId);
-    if (!benef) return;
-    if (benef.recipient_type === 'internal' && benef.veltrix_account_id) {
+    const b = beneficiaries.find(x => x.id === form.beneficiaryId);
+    if (!b) return;
+    if (b.recipient_type === 'internal' && b.veltrix_account_id) {
       setTransferType('internal');
-      setForm(f => ({ ...f, recipientAccountId: benef.veltrix_account_id, destinationCurrency: benef.currency_code }));
     } else {
       setTransferType('international');
       setForm(f => ({
         ...f,
-        recipientName:          benef.recipient_name,
-        recipientAccountNumber: benef.account_number || '',
-        recipientBankName:      benef.bank_name || '',
-        recipientCountry:       benef.country_code || '',
-        recipientIban:          benef.iban || '',
-        recipientBic:           benef.bic || '',
-        destinationCurrency:    benef.currency_code,
+        recipientName:          b.recipient_name,
+        recipientAccountNumber: b.account_number || '',
+        recipientBankName:      b.bank_name || '',
+        recipientCountry:       b.country_code || '',
+        recipientIban:          b.iban || '',
+        recipientBic:           b.bic || '',
+        destinationCurrency:    b.currency_code,
       }));
     }
   }, [form.beneficiaryId, beneficiaries]);
 
-  const set = (key) => (e) => {
-    setForm(f => ({ ...f, [key]: e.target.value }));
-    setError('');
-  };
+  // Account number lookup for internal transfers
+  const handleLookup = useCallback(async () => {
+    if (!recipientNumber.trim()) return;
+    setLookingUp(true);
+    setLookupError('');
+    setRecipientLookup(null);
+    try {
+      const tok = await getToken();
+      const r   = await fetch(`/api/transfers/lookup?accountNumber=${encodeURIComponent(recipientNumber.trim().toUpperCase())}`, {
+        headers: { Authorization: `Bearer ${tok}` },
+      });
+      const d = await r.json();
+      if (!r.ok || d.error) { setLookupError(d.error || 'Account not found.'); return; }
+      setRecipientLookup(d);
+      setForm(f => ({ ...f, destinationCurrency: d.currencyCode }));
+    } catch { setLookupError('Lookup failed. Please try again.'); }
+    finally { setLookingUp(false); }
+  }, [recipientNumber, getToken]);
 
-  const handleAmountChange = (e) => {
-    const raw   = e.target.value.replace(/[^0-9.]/g, '');
-    setForm(f => ({ ...f, amountDisplay: raw, amountMinor: Math.round(parseFloat(raw || '0') * 100) }));
-    setError('');
-  };
+  const setF = (key) => (e) => { setForm(f => ({ ...f, [key]: e.target.value })); setError(''); };
+  const sender   = accounts.find(a => a.id === form.senderAccountId);
+  const bal      = balances[form.senderAccountId];
+  const amount   = Math.round(parseFloat(form.amountDisplay || '0') * 100);
 
-  const senderAccount = accounts.find(a => a.id === form.senderAccountId);
-  const simBalance    = simBalances[form.senderAccountId];
-  const amountMinor   = Math.round(parseFloat(form.amountDisplay || '0') * 100);
-
-  const validateForm = () => {
-    if (!form.senderAccountId)  return 'Please select a source account.';
-    if (!amountMinor || amountMinor <= 0) return 'Please enter a valid amount.';
-    if (simBalance !== null && simBalance !== undefined && fxData && amountMinor + (fxData.feeMinor||0) > simBalance) {
-      return `Insufficient simulated balance. Available: ${formatMinor(simBalance, senderAccount?.currency_code)}`;
+  const validate = () => {
+    if (!form.senderAccountId) return 'Please select a source account.';
+    if (!amount || amount <= 0) return 'Please enter a valid amount.';
+    if (bal !== null && bal !== undefined && fxData && (amount + (fxData.feeMinor||0)) > bal) {
+      return `Insufficient balance. Available: ${fmt(bal, sender?.currency_code)}`;
     }
-    if (transferType === 'internal' && !form.recipientAccountId) return 'Please enter a recipient account ID.';
+    if (transferType === 'internal' && !recipientLookup) return 'Please look up a valid recipient account number.';
     if (transferType === 'international' && !form.recipientName?.trim()) return 'Please enter the recipient name.';
     return null;
   };
 
   const handleReview = () => {
-    const err = validateForm();
-    if (err) { setError(err); return; }
+    const e = validate();
+    if (e) { setError(e); return; }
     setStep('review');
   };
 
@@ -182,20 +188,20 @@ export default function TransfersPage() {
     setSubmitting(true);
     setError('');
     try {
-      const token = await getToken();
-      if (!token) throw new Error('Not authenticated.');
+      const tok = await getToken();
+      if (!tok) throw new Error('Not authenticated.');
 
       const payload = {
         transferType,
-        senderAccountId:        form.senderAccountId,
-        amountMinor,
-        destinationCurrency:    form.destinationCurrency,
-        description:            form.description || undefined,
-        transferReference:      form.transferReference || undefined,
-        beneficiaryId:          form.beneficiaryId || undefined,
+        senderAccountId: form.senderAccountId,
+        amountMinor:     amount,
+        destinationCurrency: form.destinationCurrency,
+        description:         form.description || undefined,
+        transferReference:   form.transferReference || undefined,
+        beneficiaryId:       form.beneficiaryId || undefined,
         ...(transferType === 'internal' ? {
-          recipientAccountId: form.recipientAccountId,
-          recipientName:      form.recipientName || 'VELTRIX Customer',
+          recipientAccountId: recipientLookup.accountId,
+          recipientName:      recipientLookup.accountHolder,
         } : {
           recipientName:          form.recipientName,
           recipientAccountNumber: form.recipientAccountNumber || undefined,
@@ -206,56 +212,33 @@ export default function TransfersPage() {
         }),
       };
 
-      const res  = await fetch('/api/transfers', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body:    JSON.stringify(payload),
-      });
-      const data = await res.json();
-
-      if (!res.ok || data.error) throw new Error(data.error || 'Transfer failed.');
-
-      setResult(data);
+      const r    = await fetch('/api/transfers', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${tok}` }, body: JSON.stringify(payload) });
+      const data = await r.json();
+      if (!r.ok || data.error) throw new Error(data.error || 'Transfer failed.');
+      setResult({ ...data, recipientName: transferType === 'internal' ? recipientLookup?.accountHolder : form.recipientName, amountMinor: amount, fxData });
       setStep('success');
-    } catch (err) {
-      setError(err.message);
+    } catch (e) {
+      setError(e.message);
       setStep('details');
-    } finally {
-      setSubmitting(false);
-    }
+    } finally { setSubmitting(false); }
   };
 
-  const handleSaveBeneficiary = async () => {
+  const handleSaveBenef = async () => {
     if (!newBenef.nickname || !newBenef.recipientName) return;
     setSavingBenef(true);
     try {
-      const token = await getToken();
-      const res   = await fetch('/api/transfers/beneficiaries', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body:    JSON.stringify({
-          nickname:      newBenef.nickname,
-          recipientName: newBenef.recipientName,
-          recipientType: 'external',
-          bankName:      newBenef.bankName || undefined,
-          accountNumber: newBenef.accountNumber || undefined,
-          sortCode:      newBenef.sortCode || undefined,
-          iban:          newBenef.iban || undefined,
-          bic:           newBenef.bic || undefined,
-          currencyCode:  newBenef.currencyCode,
-          countryCode:   newBenef.countryCode || undefined,
-        }),
-      });
-      const data = await res.json();
-      if (data.beneficiary) {
-        setBeneficiaries(prev => [data.beneficiary, ...prev]);
-        setShowAddBenef(false);
-        setNewBenef({ nickname:'', recipientName:'', bankName:'', accountNumber:'', sortCode:'', iban:'', bic:'', currencyCode:'GBP', countryCode:'' });
-      }
+      const tok = await getToken();
+      const r   = await fetch('/api/transfers/beneficiaries', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${tok}` }, body: JSON.stringify({ nickname: newBenef.nickname, recipientName: newBenef.recipientName, recipientType:'external', bankName: newBenef.bankName||undefined, accountNumber: newBenef.accountNumber||undefined, iban: newBenef.iban||undefined, bic: newBenef.bic||undefined, currencyCode: newBenef.currencyCode, countryCode: newBenef.countryCode||undefined }) });
+      const d = await r.json();
+      if (d.beneficiary) { setBeneficiaries(p => [d.beneficiary, ...p]); setShowBenefForm(false); setNewBenef({ nickname:'', recipientName:'', bankName:'', accountNumber:'', iban:'', bic:'', currencyCode:'GBP', countryCode:'' }); }
     } finally { setSavingBenef(false); }
   };
 
-  const inputCls = 'w-full rounded-xl border border-[#dce3ec] text-sm text-[#071D36] placeholder-[#a0aab4] px-4 py-3 outline-none focus:border-[#2687B4] focus:ring-2 focus:ring-[#DCECF7] transition-all bg-white';
+  const resetForm = () => {
+    setStep('details'); setResult(null); setError(''); setFxData(null);
+    setRecipientNumber(''); setRecipientLookup(null); setLookupError('');
+    setForm(f => ({ ...f, amountDisplay:'', recipientName:'', recipientAccountNumber:'', recipientBankName:'', recipientCountry:'', recipientIban:'', recipientBic:'', beneficiaryId:'', description:'', transferReference:'' }));
+  };
 
   if (loading) {
     return (
@@ -266,189 +249,252 @@ export default function TransfersPage() {
     );
   }
 
+  if (!loading && accounts.length === 0) {
+    return (
+      <div className="max-w-2xl">
+        <PageHeader icon="fa-solid fa-arrow-right-arrow-left" title="Send Money" subtitle="Transfer funds between accounts." breadcrumb={[{ label:'Transfers' }]} />
+        <div className="bg-white rounded-2xl border border-[#e4e9f0] p-10 text-center">
+          <i className="fa-solid fa-wallet text-[#DCECF7] text-5xl mb-4" />
+          <p className="font-semibold text-[#071D36] mb-2">No accounts available</p>
+          <p className="text-sm text-[#52657A] mb-6">Your account is being set up. Please check back shortly or contact support.</p>
+          <Link href="/dashboard/support" className="inline-flex items-center gap-2 bg-[#071D36] text-white font-semibold px-5 py-2.5 rounded-xl text-sm hover:bg-[#102B48] transition-colors">
+            Contact Support
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-2xl space-y-6">
-      <PageHeader icon="fa-solid fa-arrow-right-arrow-left" title="Send Money" subtitle="Simulated transfers — no real funds are moved." breadcrumb={[{ label: 'Transfers' }]} />
-
-      {/* Simulation notice */}
-      <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-        <i className="fa-solid fa-triangle-exclamation mt-0.5 flex-shrink-0" />
-        <span><strong>VELTRIX DEMO:</strong> {SIM_NOTICE}</span>
-      </div>
+      <PageHeader
+        icon="fa-solid fa-arrow-right-arrow-left"
+        title="Send Money"
+        subtitle="Transfer funds to VELTRIX accounts or internationally."
+        breadcrumb={[{ label:'Transfers' }]}
+      />
 
       {/* ── STEP: DETAILS ── */}
       {step === 'details' && (
         <div className="bg-white rounded-2xl border border-[#e4e9f0] p-7 space-y-5">
 
-          {/* Transfer type */}
-          <div>
-            <label className="text-sm font-medium text-[#071D36] mb-2 block">Transfer type</label>
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { key: 'internal',      label: 'VELTRIX to VELTRIX', icon: 'fa-solid fa-arrow-right-arrow-left' },
-                { key: 'international', label: 'International',       icon: 'fa-solid fa-globe' },
-              ].map(t => (
-                <button key={t.key} type="button" onClick={() => setTransferType(t.key)}
-                  className={`flex items-center gap-2.5 p-3.5 rounded-xl border text-sm font-medium transition-all ${
-                    transferType === t.key
-                      ? 'border-[#2687B4] bg-[#DCECF7] text-[#071D36]'
-                      : 'border-[#dce3ec] text-[#52657A] hover:border-[#b8d8ef]'
-                  }`}>
-                  <i className={`${t.icon} text-[#2687B4]`} />
-                  {t.label}
-                </button>
-              ))}
-            </div>
+          {/* Transfer type tabs */}
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { key:'internal',      label:'VELTRIX Transfer', icon:'fa-solid fa-arrow-right-arrow-left' },
+              { key:'international', label:'International',     icon:'fa-solid fa-globe' },
+            ].map(t => (
+              <button key={t.key} type="button" onClick={() => { setTransferType(t.key); setError(''); }}
+                className={`flex items-center justify-center gap-2 p-3.5 rounded-xl border text-sm font-medium transition-all ${
+                  transferType === t.key
+                    ? 'border-[#2687B4] bg-[#DCECF7] text-[#071D36]'
+                    : 'border-[#dce3ec] text-[#52657A] hover:border-[#b8d8ef]'
+                }`}>
+                <i className={`${t.icon} text-[#2687B4]`} />
+                {t.label}
+              </button>
+            ))}
           </div>
 
           {/* Source account */}
-          <div className="flex flex-col gap-1.5">
+          <div className="space-y-1.5">
             <label className="text-sm font-medium text-[#071D36]">From account <span className="text-[#2687B4]">*</span></label>
-            <select value={form.senderAccountId} onChange={set('senderAccountId')} className={inputCls}>
-              <option value="">Select account</option>
+            <select value={form.senderAccountId} onChange={setF('senderAccountId')} className={inputCls}>
               {accounts.map(acc => (
                 <option key={acc.id} value={acc.id}>
-                  {acc.display_name || acc.currency_code} — {acc.account_number || acc.id.slice(0,8)}
-                  {simBalances[acc.id] !== undefined ? ` (${formatMinor(simBalances[acc.id], acc.currency_code)} available)` : ''}
+                  {acc.display_name || acc.currency_code} · {acc.account_number}
                 </option>
               ))}
             </select>
-            {senderAccount && simBalance !== null && simBalance !== undefined && (
-              <p className="text-xs text-[#52657A] flex items-center gap-1.5">
-                <i className="fa-solid fa-wallet text-[#2687B4] text-[9px]" />
-                Simulated balance: <strong className="text-[#071D36]">{formatMinor(simBalance, senderAccount.currency_code)}</strong>
+            {sender && bal !== null && bal !== undefined && (
+              <p className="text-xs text-[#52657A]">
+                Available balance: <strong className="text-[#071D36]">{fmt(bal, sender.currency_code)}</strong>
               </p>
             )}
           </div>
 
-          {/* Beneficiary selector */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-medium text-[#071D36]">Saved beneficiary (optional)</label>
-              <button onClick={() => setShowAddBenef(!showAddBenef)} className="text-xs font-semibold text-[#2687B4] hover:text-[#1a6a9a] transition-colors flex items-center gap-1">
-                <i className="fa-solid fa-plus text-[9px]" /> Add new
-              </button>
-            </div>
-            <select value={form.beneficiaryId} onChange={set('beneficiaryId')} className={inputCls}>
-              <option value="">Enter details manually</option>
-              {beneficiaries.map(b => <option key={b.id} value={b.id}>{b.nickname} — {b.recipient_name}</option>)}
-            </select>
-          </div>
-
-          {/* Add beneficiary form */}
-          {showAddBenef && (
-            <div className="bg-[#F0F3F8] rounded-xl p-5 space-y-3 border border-[#e4e9f0]">
-              <p className="text-xs font-semibold text-[#071D36] uppercase tracking-wider">New Beneficiary</p>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { key:'nickname',      label:'Nickname',      placeholder:'e.g. Dad',           required:true },
-                  { key:'recipientName', label:'Full Name',     placeholder:'John Smith',          required:true },
-                  { key:'bankName',      label:'Bank Name',     placeholder:'Barclays' },
-                  { key:'accountNumber', label:'Account No.',   placeholder:'12345678' },
-                  { key:'iban',          label:'IBAN',          placeholder:'GB29NWBK...' },
-                  { key:'bic',           label:'BIC/SWIFT',     placeholder:'BARCGB22' },
-                ].map(({ key, label, placeholder, required }) => (
-                  <div key={key} className="flex flex-col gap-1">
-                    <label className="text-xs font-medium text-[#071D36]">{label}{required && <span className="text-[#2687B4] ml-0.5">*</span>}</label>
-                    <input type="text" value={newBenef[key]} onChange={e => setNewBenef(n => ({ ...n, [key]: e.target.value }))} placeholder={placeholder} className="w-full rounded-lg border border-[#dce3ec] text-xs px-3 py-2 outline-none focus:border-[#2687B4] bg-white" />
-                  </div>
-                ))}
-              </div>
-              <div className="flex gap-2 pt-1">
-                <select value={newBenef.currencyCode} onChange={e => setNewBenef(n => ({ ...n, currencyCode: e.target.value }))} className="rounded-lg border border-[#dce3ec] text-xs px-3 py-2 outline-none focus:border-[#2687B4] bg-white">
-                  {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-                <button onClick={handleSaveBeneficiary} disabled={savingBenef || !newBenef.nickname || !newBenef.recipientName}
-                  className="flex items-center gap-1.5 bg-[#071D36] hover:bg-[#102B48] disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors">
-                  {savingBenef ? <><i className="fa-solid fa-spinner fa-spin" /> Saving…</> : <><i className="fa-solid fa-floppy-disk" /> Save</>}
-                </button>
-                <button onClick={() => setShowAddBenef(false)} className="text-xs text-[#52657A] hover:text-[#071D36] px-3">Cancel</button>
-              </div>
+          {/* Saved beneficiary */}
+          {beneficiaries.length > 0 && (
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-[#071D36]">Saved recipient (optional)</label>
+              <select value={form.beneficiaryId} onChange={setF('beneficiaryId')} className={inputCls}>
+                <option value="">Enter details below</option>
+                {beneficiaries.map(b => <option key={b.id} value={b.id}>{b.nickname} — {b.recipient_name}</option>)}
+              </select>
             </div>
           )}
 
-          {/* Recipient details */}
-          {transferType === 'internal' ? (
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-[#071D36]">Recipient Account ID <span className="text-[#2687B4]">*</span></label>
-              <input type="text" value={form.recipientAccountId} onChange={set('recipientAccountId')} placeholder="Paste recipient's VELTRIX account ID" className={inputCls} />
-              <p className="text-xs text-[#52657A]">The recipient must share their VELTRIX account ID with you.</p>
+          {/* Internal: account number lookup */}
+          {transferType === 'internal' && (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-[#071D36]">Recipient account number <span className="text-[#2687B4]">*</span></label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={recipientNumber}
+                    onChange={e => { setRecipientNumber(e.target.value.toUpperCase()); setRecipientLookup(null); setLookupError(''); }}
+                    onKeyDown={e => e.key === 'Enter' && handleLookup()}
+                    placeholder="e.g. VLX-GBP-00000001"
+                    className={`${inputCls} flex-1 uppercase tracking-widest font-mono`}
+                  />
+                  <button
+                    onClick={handleLookup}
+                    disabled={!recipientNumber.trim() || lookingUp}
+                    className="flex items-center gap-1.5 bg-[#071D36] hover:bg-[#102B48] disabled:opacity-50 text-white text-sm font-semibold px-4 py-3 rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    {lookingUp ? <i className="fa-solid fa-spinner fa-spin" /> : <i className="fa-solid fa-magnifying-glass" />}
+                    {lookingUp ? '' : 'Find'}
+                  </button>
+                </div>
+                {lookupError && (
+                  <p className="text-xs text-red-600 flex items-center gap-1.5">
+                    <i className="fa-solid fa-circle-xmark text-[10px]" />{lookupError}
+                  </p>
+                )}
+              </div>
+
+              {/* Recipient confirmation card */}
+              {recipientLookup && (
+                <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl p-4">
+                  <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
+                    <i className="fa-solid fa-circle-check text-green-600 text-lg" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-[#071D36]">{recipientLookup.accountHolder}</p>
+                    <p className="text-xs text-[#52657A]">{recipientLookup.accountNumber} · {recipientLookup.currencyCode}</p>
+                  </div>
+                </div>
+              )}
             </div>
-          ) : (
+          )}
+
+          {/* International: recipient details */}
+          {transferType === 'international' && (
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
-                  { key:'recipientName',          label:'Recipient Name',     placeholder:'John Smith',        required:true },
-                  { key:'recipientBankName',       label:'Bank Name',          placeholder:'Barclays' },
-                  { key:'recipientAccountNumber',  label:'Account Number',     placeholder:'12345678' },
-                  { key:'recipientCountry',        label:'Country',            placeholder:'United Kingdom' },
-                  { key:'recipientIban',           label:'IBAN',               placeholder:'GB29NWBK...' },
-                  { key:'recipientBic',            label:'BIC/SWIFT',          placeholder:'BARCGB22' },
+                  { key:'recipientName',          label:'Recipient Name',   placeholder:'John Smith',    required:true },
+                  { key:'recipientBankName',       label:'Bank Name',        placeholder:'Barclays' },
+                  { key:'recipientAccountNumber',  label:'Account Number',   placeholder:'12345678' },
+                  { key:'recipientCountry',        label:'Country',          placeholder:'United Kingdom' },
+                  { key:'recipientIban',           label:'IBAN',             placeholder:'GB29NWBK...' },
+                  { key:'recipientBic',            label:'BIC/SWIFT',        placeholder:'BARCGB22' },
                 ].map(({ key, label, placeholder, required }) => (
-                  <div key={key} className="flex flex-col gap-1.5">
+                  <div key={key} className="space-y-1.5">
                     <label className="text-sm font-medium text-[#071D36]">{label}{required && <span className="text-[#2687B4] ml-0.5">*</span>}</label>
-                    <input type="text" value={form[key]} onChange={set(key)} placeholder={placeholder} className={inputCls} />
+                    <input type="text" value={form[key]} onChange={setF(key)} placeholder={placeholder} className={inputCls} />
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Amount */}
+          {/* Amount + currency */}
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
+            <div className="space-y-1.5">
               <label className="text-sm font-medium text-[#071D36]">Amount <span className="text-[#2687B4]">*</span></label>
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#52657A] text-sm font-semibold">
-                  {CURRENCY_SYMBOLS[senderAccount?.currency_code] || ''}
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#52657A] text-sm font-semibold pointer-events-none">
+                  {CURRENCY_SYMBOLS[sender?.currency_code] || ''}
                 </span>
-                <input type="text" inputMode="decimal" value={form.amountDisplay} onChange={handleAmountChange} placeholder="0.00"
-                  className={`${inputCls} pl-8`} />
+                <input
+                  type="text" inputMode="decimal"
+                  value={form.amountDisplay}
+                  onChange={e => { setForm(f => ({ ...f, amountDisplay: e.target.value.replace(/[^0-9.]/g,'') })); setError(''); }}
+                  placeholder="0.00"
+                  className={`${inputCls} pl-8`}
+                />
               </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-[#071D36]">Destination Currency</label>
-              <select value={form.destinationCurrency} onChange={set('destinationCurrency')} className={inputCls}>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-[#071D36]">They receive in</label>
+              <select value={form.destinationCurrency} onChange={setF('destinationCurrency')} className={inputCls}>
                 {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
           </div>
 
-          {/* FX preview */}
-          {fxData && form.amountDisplay && (
-            <div className="bg-[#F0F3F8] rounded-xl p-4 space-y-2 text-sm">
-              <p className="text-xs font-semibold text-[#52657A] uppercase tracking-wider mb-2">Transfer Summary (Simulated)</p>
-              <div className="flex justify-between"><span className="text-[#52657A]">You send</span><span className="font-semibold text-[#071D36]">{formatMinor(amountMinor, senderAccount?.currency_code)}</span></div>
-              {senderAccount?.currency_code !== form.destinationCurrency && (
-                <div className="flex justify-between"><span className="text-[#52657A]">Rate (demo)</span><span className="text-[#071D36]">1 {senderAccount?.currency_code} = {fxData.rate?.toFixed(4)} {form.destinationCurrency}</span></div>
+          {/* FX summary */}
+          {fxData && form.amountDisplay && !fxLoading && (
+            <div className="bg-[#F0F3F8] rounded-xl p-4 space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-[#52657A]">Transfer amount</span>
+                <span className="font-medium text-[#071D36]">{fmt(amount, sender?.currency_code)}</span>
+              </div>
+              {sender?.currency_code !== form.destinationCurrency && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-[#52657A]">Exchange rate</span>
+                  <span className="text-[#071D36]">1 {sender?.currency_code} = {fxData.rate?.toFixed(4)} {form.destinationCurrency}</span>
+                </div>
               )}
-              <div className="flex justify-between"><span className="text-[#52657A]">Sim fee ({fxData.feePercent}%)</span><span className="text-[#071D36]">{formatMinor(fxData.feeMinor, senderAccount?.currency_code)}</span></div>
-              <div className="border-t border-[#e4e9f0] pt-2 flex justify-between"><span className="text-[#52657A]">Total deducted</span><span className="font-bold text-[#071D36]">{formatMinor(fxData.totalDebitMinor, senderAccount?.currency_code)}</span></div>
-              <div className="flex justify-between"><span className="text-[#52657A]">Recipient gets</span><span className="font-bold text-green-700">{formatMinor(fxData.creditMinor, form.destinationCurrency)}</span></div>
+              <div className="flex justify-between text-sm">
+                <span className="text-[#52657A]">Transfer fee ({fxData.feePercent}%)</span>
+                <span className="text-[#071D36]">{fmt(fxData.feeMinor, sender?.currency_code)}</span>
+              </div>
+              <div className="border-t border-[#e4e9f0] pt-2 flex justify-between text-sm font-semibold">
+                <span className="text-[#52657A]">Total charged</span>
+                <span className="text-[#071D36]">{fmt(fxData.totalDebitMinor, sender?.currency_code)}</span>
+              </div>
+              <div className="flex justify-between text-sm font-bold">
+                <span className="text-[#52657A]">Recipient receives</span>
+                <span className="text-green-700">{fmt(fxData.creditMinor, form.destinationCurrency)}</span>
+              </div>
             </div>
           )}
 
           {/* Optional fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-[#071D36]">Description (optional)</label>
-              <input type="text" value={form.description} onChange={set('description')} placeholder="e.g. Rent payment" className={inputCls} />
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-[#071D36]">Description</label>
+              <input type="text" value={form.description} onChange={setF('description')} placeholder="e.g. Rent payment" className={inputCls} />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-[#071D36]">Your reference (optional)</label>
-              <input type="text" value={form.transferReference} onChange={set('transferReference')} placeholder="e.g. INV-001" className={inputCls} />
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-[#071D36]">Your reference</label>
+              <input type="text" value={form.transferReference} onChange={setF('transferReference')} placeholder="e.g. INV-001" className={inputCls} />
             </div>
+          </div>
+
+          {/* Save beneficiary toggle */}
+          <div>
+            <button onClick={() => setShowBenefForm(!showBenefForm)} className="text-xs font-semibold text-[#2687B4] hover:text-[#1a6a9a] flex items-center gap-1.5 transition-colors">
+              <i className={`fa-solid ${showBenefForm ? 'fa-minus' : 'fa-plus'} text-[9px]`} />
+              {showBenefForm ? 'Cancel' : 'Save as beneficiary'}
+            </button>
+            {showBenefForm && (
+              <div className="mt-3 bg-[#F0F3F8] rounded-xl p-4 space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { key:'nickname', label:'Nickname', placeholder:'e.g. Dad', required:true },
+                    { key:'recipientName', label:'Full Name', placeholder:'John Smith', required:true },
+                  ].map(({ key, label, placeholder, required }) => (
+                    <div key={key} className="space-y-1">
+                      <label className="text-xs font-medium text-[#071D36]">{label}{required && <span className="text-[#2687B4] ml-0.5">*</span>}</label>
+                      <input type="text" value={newBenef[key]} onChange={e => setNewBenef(n => ({ ...n, [key]: e.target.value }))} placeholder={placeholder} className="w-full rounded-lg border border-[#dce3ec] text-xs px-3 py-2 outline-none focus:border-[#2687B4] bg-white" />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <select value={newBenef.currencyCode} onChange={e => setNewBenef(n => ({ ...n, currencyCode: e.target.value }))} className="rounded-lg border border-[#dce3ec] text-xs px-2 py-2 outline-none bg-white">
+                    {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <button onClick={handleSaveBenef} disabled={savingBenef || !newBenef.nickname || !newBenef.recipientName}
+                    className="flex items-center gap-1.5 bg-[#071D36] hover:bg-[#102B48] disabled:opacity-50 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors">
+                    {savingBenef ? <i className="fa-solid fa-spinner fa-spin" /> : <i className="fa-solid fa-floppy-disk" />}
+                    Save
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {error && (
             <div role="alert" className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-xl p-3.5 text-sm text-red-700">
-              <i className="fa-solid fa-circle-xmark mt-0.5 flex-shrink-0" />
-              {error}
+              <i className="fa-solid fa-circle-xmark mt-0.5 flex-shrink-0" />{error}
             </div>
           )}
 
-          <button onClick={handleReview}
-            className="w-full flex items-center justify-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold py-3.5 rounded-xl transition-colors text-sm">
+          <button onClick={handleReview} className="w-full flex items-center justify-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold py-3.5 rounded-xl transition-colors text-sm">
             Review Transfer <i className="fa-solid fa-arrow-right text-xs" />
           </button>
         </div>
@@ -456,32 +502,27 @@ export default function TransfersPage() {
 
       {/* ── STEP: REVIEW ── */}
       {step === 'review' && fxData && (
-        <div className="bg-white rounded-2xl border border-[#e4e9f0] p-7 space-y-5">
-          <h2 className="text-lg font-bold text-[#071D36]">Review Transfer</h2>
+        <div className="bg-white rounded-2xl border border-[#e4e9f0] p-7 space-y-6">
+          <h2 className="text-xl font-bold text-[#071D36]">Confirm Transfer</h2>
 
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex items-start gap-2">
-            <i className="fa-solid fa-triangle-exclamation mt-0.5 flex-shrink-0" />
-            <strong>VELTRIX DEMO:</strong>&nbsp;{SIM_NOTICE}
-          </div>
-
-          <div className="space-y-3">
+          <div className="space-y-0">
             {[
-              { label: 'Transfer type',    value: transferType === 'internal' ? 'VELTRIX Internal' : 'International' },
-              { label: 'From',             value: `${senderAccount?.display_name || senderAccount?.currency_code} (${senderAccount?.account_number || senderAccount?.id?.slice(0,8)})` },
-              { label: 'Recipient',        value: transferType === 'internal' ? form.recipientAccountId : form.recipientName },
-              ...(transferType === 'international' && form.recipientBankName ? [{ label: 'Bank', value: form.recipientBankName }] : []),
-              ...(form.description ? [{ label: 'Description', value: form.description }] : []),
-              { label: 'Amount', value: formatMinor(amountMinor, senderAccount?.currency_code), bold: true },
-              ...(senderAccount?.currency_code !== form.destinationCurrency
-                ? [{ label: 'Exchange rate (demo)', value: `1 ${senderAccount?.currency_code} = ${fxData.rate?.toFixed(4)} ${form.destinationCurrency}` }]
+              { label:'From',                value:`${sender?.display_name} · ${sender?.account_number}` },
+              { label:'To',                  value: transferType === 'internal' ? `${recipientLookup?.accountHolder} · ${recipientLookup?.accountNumber}` : form.recipientName },
+              ...(transferType === 'international' && form.recipientBankName ? [{ label:'Bank', value: form.recipientBankName }] : []),
+              { label:'Transfer amount',     value: fmt(amount, sender?.currency_code) },
+              ...(sender?.currency_code !== form.destinationCurrency
+                ? [{ label:'Exchange rate', value: `1 ${sender?.currency_code} = ${fxData.rate?.toFixed(4)} ${form.destinationCurrency}` }]
                 : []),
-              { label: `Simulated fee (${fxData.feePercent}%)`, value: formatMinor(fxData.feeMinor, senderAccount?.currency_code) },
-              { label: 'Total deducted', value: formatMinor(fxData.totalDebitMinor, senderAccount?.currency_code), bold: true },
-              { label: 'Recipient receives', value: formatMinor(fxData.creditMinor, form.destinationCurrency), bold: true, green: true },
+              { label:`Fee (${fxData.feePercent}%)`, value: fmt(fxData.feeMinor, sender?.currency_code) },
+              { label:'Total charged',       value: fmt(fxData.totalDebitMinor, sender?.currency_code), bold:true },
+              { label:'Recipient receives',  value: fmt(fxData.creditMinor, form.destinationCurrency), bold:true, green:true },
+              ...(form.description ? [{ label:'Description', value: form.description }] : []),
+              ...(form.transferReference ? [{ label:'Reference', value: form.transferReference }] : []),
             ].map(({ label, value, bold, green }) => (
-              <div key={label} className="flex items-start justify-between gap-4 py-2.5 border-b border-[#f0f3f8] last:border-0">
+              <div key={label} className="flex items-start justify-between gap-4 py-3 border-b border-[#f0f3f8] last:border-0">
                 <span className="text-sm text-[#52657A]">{label}</span>
-                <span className={`text-sm text-right ${bold ? 'font-bold' : 'font-medium'} ${green ? 'text-green-700' : 'text-[#071D36]'}`}>{value}</span>
+                <span className={`text-sm text-right max-w-xs break-all ${bold ? 'font-bold' : 'font-medium'} ${green ? 'text-green-700' : 'text-[#071D36]'}`}>{value}</span>
               </div>
             ))}
           </div>
@@ -494,11 +535,11 @@ export default function TransfersPage() {
 
           <div className="flex gap-3">
             <button onClick={() => setStep('details')} className="flex-1 border border-[#e4e9f0] hover:border-[#2687B4] text-[#52657A] hover:text-[#2687B4] font-semibold py-3 rounded-xl text-sm transition-all">
-              <i className="fa-solid fa-arrow-left mr-1.5" /> Edit
+              <i className="fa-solid fa-arrow-left mr-1.5" />Edit
             </button>
             <button onClick={handleSubmit} disabled={submitting}
               className="flex-1 flex items-center justify-center gap-2 bg-[#2687B4] hover:bg-[#1f6fa0] disabled:opacity-55 text-white font-semibold py-3 rounded-xl text-sm transition-colors">
-              {submitting ? <><i className="fa-solid fa-spinner fa-spin" /> Processing…</> : 'Confirm Transfer'}
+              {submitting ? <><i className="fa-solid fa-spinner fa-spin" />Processing…</> : 'Confirm & Send'}
             </button>
           </div>
         </div>
@@ -506,38 +547,49 @@ export default function TransfersPage() {
 
       {/* ── STEP: SUCCESS ── */}
       {step === 'success' && result && (
-        <div className="bg-white rounded-2xl border border-[#e4e9f0] p-7 text-center space-y-5">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-green-50 border-2 border-green-200 mx-auto">
-            <i className="fa-solid fa-circle-check text-green-500 text-3xl" />
+        <div className="bg-white rounded-2xl border border-[#e4e9f0] p-7 space-y-6">
+          <div className="text-center space-y-3">
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-green-50 border-2 border-green-200 mx-auto">
+              <i className="fa-solid fa-circle-check text-green-500 text-3xl" />
+            </div>
+            <div>
+              <p className="text-xl font-bold text-[#071D36]">Transfer Successful</p>
+              <p className="text-sm text-[#52657A] mt-1">
+                {fmt(result.amountMinor, sender?.currency_code)} sent to <strong className="text-[#071D36]">{result.recipientName}</strong>
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-xl font-bold text-[#071D36] mb-1">Simulated transfer complete</p>
-            <p className="text-sm text-[#52657A]">Reference: <strong className="text-[#071D36] font-mono">{result.reference}</strong></p>
+
+          {/* Receipt */}
+          <div className="bg-[#F0F3F8] rounded-2xl p-5 space-y-2.5">
+            <p className="text-xs font-semibold text-[#52657A] uppercase tracking-wider mb-3">Transaction Receipt</p>
+            {[
+              { label:'Reference',         value: result.reference },
+              { label:'Amount transferred',value: fmt(result.amountMinor, sender?.currency_code) },
+              { label:'Fee charged',       value: fmt(result.fxData?.feeMinor, sender?.currency_code) },
+              { label:'Total debited',     value: fmt(result.fxData?.totalDebitMinor, sender?.currency_code) },
+              { label:'Recipient received',value: fmt(result.fxData?.creditMinor, result.fxData ? form.destinationCurrency : sender?.currency_code) },
+              { label:'Recipient',         value: result.recipientName },
+              { label:'Date & time',       value: new Date().toLocaleString('en-GB', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) },
+              { label:'Status',            value: 'Completed' },
+            ].map(({ label, value }) => (
+              <div key={label} className="flex items-start justify-between gap-4">
+                <span className="text-xs text-[#52657A]">{label}</span>
+                <span className="text-xs font-semibold text-[#071D36] text-right break-all">{value}</span>
+              </div>
+            ))}
           </div>
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800">
-            <strong>VELTRIX DEMO:</strong> {SIM_NOTICE}
-          </div>
-          <div className="flex gap-3 justify-center">
-            <button onClick={() => { setStep('details'); setResult(null); setForm(f => ({ ...f, amountDisplay:'', amountMinor:'', recipientAccountId:'', recipientName:'' })); }}
-              className="inline-flex items-center gap-2 border border-[#e4e9f0] hover:border-[#2687B4] text-[#52657A] hover:text-[#2687B4] font-semibold px-5 py-2.5 rounded-xl text-sm transition-all">
+
+          <div className="flex gap-3">
+            <button onClick={resetForm}
+              className="flex-1 border border-[#e4e9f0] hover:border-[#2687B4] text-[#52657A] hover:text-[#2687B4] font-semibold py-3 rounded-xl text-sm transition-all">
               New Transfer
             </button>
-            <Link href="/dashboard/transactions" className="inline-flex items-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors">
+            <Link href="/dashboard/transactions"
+              className="flex-1 flex items-center justify-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold py-3 rounded-xl text-sm transition-colors">
               View History <i className="fa-solid fa-arrow-right text-xs" />
             </Link>
           </div>
-        </div>
-      )}
-
-      {/* Accounts missing notice */}
-      {!loading && accounts.length === 0 && (
-        <div className="bg-white rounded-2xl border border-[#e4e9f0] p-8 text-center">
-          <i className="fa-solid fa-wallet text-[#DCECF7] text-4xl mb-3" />
-          <p className="font-semibold text-[#071D36] mb-2">No active accounts found</p>
-          <p className="text-sm text-[#52657A] mb-5">You need an active account with a simulated balance to make transfers.</p>
-          <Link href="/dashboard/accounts" className="inline-flex items-center gap-2 bg-[#071D36] text-white font-semibold px-5 py-2.5 rounded-xl text-sm hover:bg-[#102B48] transition-colors">
-            View Accounts <i className="fa-solid fa-arrow-right text-xs" />
-          </Link>
         </div>
       )}
     </div>
