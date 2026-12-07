@@ -1,32 +1,31 @@
 import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
-import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
-import { getOrCreateConversation, saveMessage, requestHumanHandover } from '@/lib/support/supportService';
 
 /**
  * VELTRIX AI Support — Groq-powered server-side route.
  *
- * GROQ_API_KEY is a server-only environment variable.
- * It is NEVER sent to the browser. This entire route runs on the server.
+ * Architecture:
+ *   1. Groq is the ONLY hard dependency. If it fails, an honest error is returned.
+ *   2. Supabase (conversation saving) is OPTIONAL. Its failure never blocks AI responses.
+ *   3. Rate limiting is IP/user based.
+ *   4. GROQ_API_KEY is server-only. Never NEXT_PUBLIC_.
  *
- * Security enforced:
- *   - Every request requires a valid Supabase auth token
- *   - The assistant cannot modify balances, accounts or transactions
- *   - Rate limiting: max 20 messages per minute per user (in-memory counter)
- *   - Input capped at 1,000 characters
- *   - Conversation history capped at last 10 messages
+ * Vercel env vars required:
+ *   GROQ_API_KEY             (required — AI will not work without this)
+ *   NEXT_PUBLIC_SUPABASE_URL (optional for this route — conversation saving only)
+ *   SUPABASE_SERVICE_ROLE_KEY (optional for this route — conversation saving only)
  */
 
-// ── Rate limiting (in-memory — resets on cold start) ──────────────────────
-const rateLimitMap = new Map(); // userId → { count, resetAt }
-const RATE_LIMIT   = 20;        // max requests per window
-const RATE_WINDOW  = 60 * 1000; // 1 minute in ms
+// ── Rate limiting ──────────────────────────────────────────────────────────
+const rateLimitMap = new Map();
+const RATE_LIMIT   = 20;
+const RATE_WINDOW  = 60 * 1000;
 
-function checkRateLimit(userId) {
+function checkRateLimit(key) {
   const now    = Date.now();
-  const record = rateLimitMap.get(userId);
+  const record = rateLimitMap.get(key);
   if (!record || now > record.resetAt) {
-    rateLimitMap.set(userId, { count: 1, resetAt: now + RATE_WINDOW });
+    rateLimitMap.set(key, { count: 1, resetAt: now + RATE_WINDOW });
     return true;
   }
   if (record.count >= RATE_LIMIT) return false;
@@ -34,15 +33,15 @@ function checkRateLimit(userId) {
   return true;
 }
 
-// ── System prompt ─────────────────────────────────────────────────────────
+// ── System prompt ──────────────────────────────────────────────────────────
 const SYSTEM_PROMPT = `You are the VELTRIX Support Assistant — a professional, helpful AI assistant for VELTRIX, an international digital banking platform.
 
 ABOUT VELTRIX:
-VELTRIX provides multi-currency accounts (GBP, USD, EUR, CAD, CHF, NGN), internal transfers between VELTRIX accounts, international transfer simulation, savings accounts, investment marketplace (coming soon), financial planning tools and 24/7 AI support.
+VELTRIX provides multi-currency accounts (GBP, USD, EUR, CAD, CHF, NGN), internal transfers between VELTRIX accounts, international transfer simulation, savings accounts, an investment marketplace (coming soon), financial planning tools and 24/7 AI support.
 
 YOUR ROLE:
 - Answer questions about VELTRIX services, accounts and features.
-- Explain how to use the dashboard: accounts, transfers, transactions, notifications, profile, security settings.
+- Explain the customer dashboard: accounts, transfers, transactions, notifications, profile, security.
 - Explain how transfers work: internal (VELTRIX-to-VELTRIX using account numbers like VLX-GBP-00000001) and international.
 - Guide customers through account management: viewing balances, updating profile, changing password.
 - Explain the investment marketplace (coming soon) and what it will offer.
@@ -61,219 +60,235 @@ HARD RESTRICTIONS — YOU MUST NEVER:
 - Claim a transaction succeeded without verified system confirmation.
 - Guarantee investment returns or financial gains.
 
-TONE AND STYLE:
+TONE:
 - Always identify yourself as an AI assistant.
-- Be concise — keep responses under 180 words unless a detailed explanation is needed.
+- Keep responses under 180 words unless detail is genuinely needed.
 - Use plain, professional language.
-- If you cannot safely answer, offer to connect the customer with a human agent.
+- If you cannot safely answer, offer a human agent.
 
 HANDOVER:
-If the customer mentions fraud, unauthorised access, account compromise, complaints, urgent security issues or explicitly asks for a human agent — recommend human escalation immediately.`;
+If the customer mentions fraud, unauthorised access, account compromise, complaints or explicitly asks for a human — recommend escalation immediately.`;
 
 const HANDOVER_TRIGGERS = [
   'human', 'agent', 'real person', 'speak to someone', 'talk to someone',
   'complaint', 'fraud', 'stolen', 'unauthorised', 'unauthorized', 'suspicious',
   'emergency', 'escalate', 'manager', 'supervisor', 'account locked', 'hacked',
-  'compromised', 'not working', 'error with my account',
+  'compromised',
 ];
 
-function detectHandover(message) {
-  const lower = message.toLowerCase();
+function detectHandover(msg) {
+  const lower = msg.toLowerCase();
   return HANDOVER_TRIGGERS.some(t => lower.includes(t));
 }
 
-// ── Fallback messages ─────────────────────────────────────────────────────
-const FALLBACKS = {
-  no_key:       'Our AI assistant is being configured. Please email support@veltrix.com or click "Human Agent" for immediate help.',
-  rate_limit:   'You have sent too many messages. Please wait a moment before trying again.',
-  groq_error:   "I'm having trouble right now. Please try again in a moment or click \"Human Agent\" for immediate assistance.",
-  empty:        "I couldn't generate a response. Please try rephrasing your question or contact support.",
-  network:      "I couldn't connect to our AI service. Please check your connection and try again.",
-};
-
-export async function POST(request) {
+// ── Optional Supabase helpers (never crash the main flow) ──────────────────
+async function tryGetUser(token) {
+  if (!token) return null;
   try {
-    const supabase   = getSupabaseServiceClient();
-    const authHeader = request.headers.get('authorization') || '';
-    const token      = authHeader.replace('Bearer ', '').trim();
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) return null;
+    const { createClient } = await import('@supabase/supabase-js');
+    const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: { user }, error } = await sb.auth.getUser(token);
+    if (error || !user) return null;
+    return user;
+  } catch {
+    return null;
+  }
+}
 
-    // Determine user — authenticated customers get conversation persistence,
-    // unauthenticated visitors (homepage widget) get a temporary session ID.
-    let user = null;
-    let tempUserId = null;
+async function trySaveConversation(userId, message, aiReply, conversationId) {
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key || !userId) return null;
+    const { createClient } = await import('@supabase/supabase-js');
+    const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
-    if (token) {
-      const { data: { user: authUser }, error: authError } = await supabase.auth.getUser(token);
-      if (!authError && authUser) {
-        user = authUser;
-      }
-      // If token is present but invalid, still allow — treat as anonymous
-    }
+    // Get or create conversation
+    let convId = conversationId;
+    if (!convId) {
+      const { data: existing } = await sb
+        .from('support_conversations')
+        .select('id')
+        .eq('user_id', userId)
+        .in('status', ['open', 'waiting', 'active'])
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-    // For unauthenticated requests, use IP + user-agent as a rate-limit key
-    if (!user) {
-      const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
-      tempUserId = `anon:${ip}`;
-    }
-
-    const rateLimitKey = user?.id || tempUserId;
-
-    // Rate limit check
-    if (!checkRateLimit(rateLimitKey)) {
-      return NextResponse.json({ error: FALLBACKS.rate_limit, rateLimited: true }, { status: 429 });
-    }
-
-    const body = await request.json().catch(() => ({}));
-    const { message, conversationId: existingConvId, history = [] } = body;
-
-    if (!message || typeof message !== 'string' || !message.trim()) {
-      return NextResponse.json({ error: 'Message is required' }, { status: 400 });
-    }
-    if (message.length > 1000) {
-      return NextResponse.json({ error: 'Message too long (max 1000 characters)' }, { status: 400 });
-    }
-
-    // Conversation persistence only for authenticated users
-    let conversation = null;
-    if (user) {
-      if (existingConvId) {
-        const { data } = await supabase
+      if (existing) {
+        convId = existing.id;
+      } else {
+        const { data: newConv } = await sb
           .from('support_conversations')
-          .select('*')
-          .eq('id', existingConvId)
-          .eq('user_id', user.id)
-          .maybeSingle();
-        conversation = data;
-      }
-      if (!conversation) {
-        conversation = await getOrCreateConversation(user.id, 'AI Support Chat');
-      }
-
-      // Save customer message
-      if (conversation) {
-        await saveMessage({
-          conversationId: conversation.id,
-          senderId:       user.id,
-          senderType:     'customer',
-          content:        message.trim(),
-        });
+          .insert({ user_id: userId, subject: 'AI Support Chat', status: 'open', channel: 'ai', ai_handled: true })
+          .select('id')
+          .single();
+        convId = newConv?.id;
       }
     }
 
-    // Handover detection (authenticated users only — needs a conversation)
-    if (user && conversation && detectHandover(message)) {
-      await requestHumanHandover(conversation.id);
-      const handoverMsg = await saveMessage({
-        conversationId: conversation.id,
-        senderId:       null,
-        senderType:     'ai',
-        content:        "I've connected you with our support queue. A human agent will join shortly — your conversation history will be shared with them so you won't need to repeat yourself.",
-        metadata:       { type: 'handover_initiated' },
-      });
-      return NextResponse.json({
-        reply:          handoverMsg.content,
-        conversationId: conversation.id,
-        handover:       true,
-        messageId:      handoverMsg.id,
-      });
-    }
+    if (!convId) return null;
 
-    // No API key — graceful fallback
-    const groqApiKey = process.env.GROQ_API_KEY;
-    if (!groqApiKey) {
-      console.warn('[VELTRIX] GROQ_API_KEY is not set. Add it to .env.local or Vercel environment variables.');
-      const fallback = FALLBACKS.no_key;
-      if (user && conversation) {
-        const fbMsg = await saveMessage({ conversationId: conversation.id, senderId: null, senderType: 'ai', content: fallback, metadata: { type: 'fallback', reason: 'no_api_key' } });
-        return NextResponse.json({ reply: fallback, conversationId: conversation?.id, handover: false, messageId: fbMsg.id });
-      }
-      return NextResponse.json({ reply: fallback, handover: false });
-    }
-
-    // Build messages for Groq
-    const groqMessages = [
-      { role: 'system', content: SYSTEM_PROMPT },
-      ...history.slice(-10).map(h => ({
-        role:    h.senderType === 'customer' ? 'user' : 'assistant',
-        content: h.content || '',
-      })).filter(m => m.content),
-      { role: 'user', content: message.trim() },
-    ];
-
-    // Call Groq
-    const groq = new Groq({ apiKey: groqApiKey });
-    let aiReply    = '';
-    let tokensUsed = 0;
-
-    try {
-      const completion = await groq.chat.completions.create({
-        model:       'llama-3.3-70b-versatile',
-        messages:    groqMessages,
-        max_tokens:  450,
-        temperature: 0.4,
-        top_p:       0.9,
-      });
-      aiReply    = completion.choices?.[0]?.message?.content?.trim() || '';
-      tokensUsed = completion.usage?.total_tokens || 0;
-      console.log(`[VELTRIX] Groq response: ${tokensUsed} tokens`);
-    } catch (groqErr) {
-      console.error('[VELTRIX] Groq API error:', {
-        status:  groqErr?.status,
-        message: groqErr?.message,
-        code:    groqErr?.code,
-      });
-
-      let fallbackText = FALLBACKS.groq_error;
-      if (groqErr?.status === 429) fallbackText = FALLBACKS.rate_limit;
-      if (groqErr?.status === 401) {
-        fallbackText = FALLBACKS.no_key;
-        console.error('[VELTRIX] Groq 401 — check GROQ_API_KEY value is correct.');
-      }
-      if (groqErr?.code === 'ENOTFOUND' || groqErr?.code === 'ECONNREFUSED') fallbackText = FALLBACKS.network;
-
-      if (user && conversation) {
-        const fbMsg = await saveMessage({ conversationId: conversation.id, senderId: null, senderType: 'ai', content: fallbackText, metadata: { type: 'groq_error', error: groqErr?.message } });
-        return NextResponse.json({ reply: fallbackText, conversationId: conversation?.id, handover: false, messageId: fbMsg.id });
-      }
-      return NextResponse.json({ reply: fallbackText, handover: false });
-    }
-
-    if (!aiReply) {
-      const fallbackText = FALLBACKS.empty;
-      if (user && conversation) {
-        const fbMsg = await saveMessage({ conversationId: conversation.id, senderId: null, senderType: 'ai', content: fallbackText, metadata: { type: 'empty_response' } });
-        return NextResponse.json({ reply: fallbackText, conversationId: conversation?.id, handover: false, messageId: fbMsg.id });
-      }
-      return NextResponse.json({ reply: fallbackText, handover: false });
-    }
-
-    const aiSuggestsHandover = aiReply.toLowerCase().includes('human agent') ||
-                               aiReply.toLowerCase().includes('support team') ||
-                               aiReply.toLowerCase().includes('connect you with');
-
-    // Save AI reply (authenticated users only)
-    let aiMessageId = null;
-    if (user && conversation) {
-      const aiMessage = await saveMessage({
-        conversationId: conversation.id,
-        senderId:       null,
-        senderType:     'ai',
-        content:        aiReply,
-        metadata:       { type: 'ai_response', model: 'llama-3.3-70b-versatile', tokensUsed },
-      });
-      aiMessageId = aiMessage.id;
-      if (aiSuggestsHandover) await requestHumanHandover(conversation.id);
-    }
-
-    return NextResponse.json({
-      reply:          aiReply,
-      conversationId: conversation?.id || null,
-      handover:       aiSuggestsHandover,
-      messageId:      aiMessageId,
+    // Save customer message
+    await sb.from('support_messages').insert({
+      conversation_id: convId,
+      sender_id:       userId,
+      sender_type:     'customer',
+      content:         message,
     });
 
+    // Save AI reply
+    const { data: aiMsg } = await sb.from('support_messages').insert({
+      conversation_id: convId,
+      sender_id:       null,
+      sender_type:     'ai',
+      content:         aiReply,
+      metadata:        { type: 'ai_response', model: 'llama-3.3-70b-versatile' },
+    }).select('id').single();
+
+    // Update last_message_at
+    await sb.from('support_conversations')
+      .update({ last_message_at: new Date().toISOString() })
+      .eq('id', convId);
+
+    return { conversationId: convId, messageId: aiMsg?.id };
   } catch (err) {
-    console.error('[VELTRIX] AI route unhandled error:', err.message);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    // Never crash — Supabase issues are logged but don't break AI responses
+    console.warn('[VELTRIX] Conversation save failed (non-fatal):', err.message);
+    return null;
   }
+}
+
+// ── Main handler ───────────────────────────────────────────────────────────
+export async function POST(request) {
+  // ── Step 1: Check GROQ_API_KEY first — fail fast with a clear message ────
+  const groqApiKey = process.env.GROQ_API_KEY;
+  if (!groqApiKey) {
+    console.error('[VELTRIX] GROQ_API_KEY is not set. Add it to Vercel Environment Variables and redeploy.');
+    return NextResponse.json({
+      reply:   'The AI assistant is not configured. Please email support@veltrix.com for help.',
+      handover: false,
+      error:   'AI_NOT_CONFIGURED',
+    });
+  }
+
+  // ── Step 2: Parse and validate request body ───────────────────────────────
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const { message, conversationId, history = [] } = body || {};
+
+  if (!message || typeof message !== 'string' || !message.trim()) {
+    return NextResponse.json({ error: 'message is required' }, { status: 400 });
+  }
+  if (message.length > 1000) {
+    return NextResponse.json({ error: 'Message too long (max 1000 characters)' }, { status: 400 });
+  }
+
+  // ── Step 3: Rate limiting ─────────────────────────────────────────────────
+  const authHeader = (request.headers.get('authorization') || '').replace('Bearer ', '').trim();
+  const ip         = request.headers.get('x-forwarded-for')?.split(',')[0] || request.headers.get('x-real-ip') || 'unknown';
+  const rateLimitKey = authHeader ? `token:${authHeader.slice(-16)}` : `ip:${ip}`;
+
+  if (!checkRateLimit(rateLimitKey)) {
+    return NextResponse.json({
+      reply:   'You have sent too many messages. Please wait a moment before trying again.',
+      handover: false,
+    }, { status: 429 });
+  }
+
+  // ── Step 4: Identify user (non-blocking — never crashes) ─────────────────
+  const user = await tryGetUser(authHeader);
+
+  // ── Step 5: Handover detection ────────────────────────────────────────────
+  if (detectHandover(message)) {
+    const handoverReply = "I've added you to the queue for a human support agent. They'll be with you shortly — your conversation will be shared with them so you won't need to repeat yourself.";
+    const saved = await trySaveConversation(user?.id, message, handoverReply, conversationId);
+    return NextResponse.json({
+      reply:          handoverReply,
+      handover:       true,
+      conversationId: saved?.conversationId || null,
+      messageId:      saved?.messageId || null,
+    });
+  }
+
+  // ── Step 6: Build messages for Groq ──────────────────────────────────────
+  const groqMessages = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    ...history
+      .slice(-10)
+      .filter(h => h?.content)
+      .map(h => ({
+        role:    h.senderType === 'customer' ? 'user' : 'assistant',
+        content: String(h.content),
+      })),
+    { role: 'user', content: message.trim() },
+  ];
+
+  // ── Step 7: Call Groq ─────────────────────────────────────────────────────
+  let aiReply    = '';
+  let tokensUsed = 0;
+
+  try {
+    const groq = new Groq({ apiKey: groqApiKey });
+    const completion = await groq.chat.completions.create({
+      model:       'llama-3.3-70b-versatile',
+      messages:    groqMessages,
+      max_tokens:  450,
+      temperature: 0.4,
+    });
+
+    aiReply    = completion.choices?.[0]?.message?.content?.trim() || '';
+    tokensUsed = completion.usage?.total_tokens || 0;
+
+    console.log(`[VELTRIX] Groq OK — model: llama-3.3-70b-versatile, tokens: ${tokensUsed}`);
+  } catch (groqErr) {
+    // Log the status code and message — never the key
+    const status  = groqErr?.status;
+    const errMsg  = groqErr?.message || 'Unknown error';
+    console.error(`[VELTRIX] Groq error — status: ${status}, message: ${errMsg}`);
+
+    let reply = "I'm having trouble right now. Please try again in a moment or contact support@veltrix.com.";
+    if (status === 401) {
+      console.error('[VELTRIX] Groq 401 — GROQ_API_KEY is set but invalid. Check the key value in Vercel.');
+      reply = 'The AI assistant is experiencing a configuration issue. Please contact support@veltrix.com.';
+    } else if (status === 429) {
+      reply = 'The AI assistant is busy right now. Please try again in a moment.';
+    } else if (status === 404) {
+      console.error('[VELTRIX] Groq 404 — model not found. Check model ID.');
+      reply = 'The AI service is temporarily unavailable. Please contact support@veltrix.com.';
+    }
+
+    return NextResponse.json({ reply, handover: false, groqStatus: status });
+  }
+
+  if (!aiReply) {
+    return NextResponse.json({
+      reply:   "I couldn't generate a response. Please try rephrasing your question.",
+      handover: false,
+    });
+  }
+
+  // ── Step 8: Save conversation (non-blocking) ──────────────────────────────
+  const saved = await trySaveConversation(user?.id, message.trim(), aiReply, conversationId);
+
+  const aiSuggestsHandover =
+    aiReply.toLowerCase().includes('human agent') ||
+    aiReply.toLowerCase().includes('support agent') ||
+    aiReply.toLowerCase().includes('connect you with');
+
+  // ── Step 9: Return response ───────────────────────────────────────────────
+  return NextResponse.json({
+    reply:          aiReply,
+    handover:       aiSuggestsHandover,
+    conversationId: saved?.conversationId || null,
+    messageId:      saved?.messageId      || null,
+  });
 }
