@@ -3,15 +3,17 @@ import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 
 /**
  * POST /api/account/setup
- * Called once after a user logs in for the first time.
- * Creates a default GBP financial account + initial balance if none exists.
- * Safe to call multiple times — idempotent.
+ * Idempotent — safe to call on every dashboard load.
+ * Creates a GBP financial account + initial balance for verified users who have none.
+ *
+ * Uses the provision_account_for_user() PostgreSQL function (atomic, sequence-based).
+ * Falls back to direct INSERT if the function does not exist yet.
  */
 export async function POST(request) {
   try {
     const supabase   = getSupabaseServiceClient();
     const authHeader = request.headers.get('authorization') || '';
-    const token      = authHeader.replace('Bearer ', '');
+    const token      = authHeader.replace('Bearer ', '').trim();
     if (!token) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
@@ -20,34 +22,50 @@ export async function POST(request) {
     // Check if user already has a financial account
     const { data: existing } = await supabase
       .from('financial_accounts')
-      .select('id, account_number, currency_code, status')
+      .select('id, account_number, account_reference, currency_code, status, display_name, account_holder')
       .eq('user_id', user.id)
       .maybeSingle();
 
     if (existing) {
-      // Account already exists — check if balance exists
+      // Ensure balance row exists
       const { data: bal } = await supabase
         .from('sim_balances')
         .select('balance_minor')
         .eq('financial_account_id', existing.id)
         .maybeSingle();
 
-      // Create balance if missing
       if (!bal) {
         await supabase.from('sim_balances').insert({
           financial_account_id: existing.id,
           user_id:              user.id,
           currency_code:        existing.currency_code,
-          balance_minor:        1000000, // £10,000.00
+          balance_minor:        1000000,
           is_simulation:        true,
-        });
+        }).then(() => {});
       }
 
       return NextResponse.json({ account: existing, created: false });
     }
 
-    // Generate unique account number
-    const { data: countData } = await supabase
+    // Try the atomic provision_account_for_user() function first
+    const { data: rpcResult, error: rpcError } = await supabase
+      .rpc('provision_account_for_user', { p_user_id: user.id });
+
+    if (!rpcError && rpcResult) {
+      // Fetch the newly created account
+      const { data: newAccount } = await supabase
+        .from('financial_accounts')
+        .select('id, account_number, account_reference, currency_code, status, display_name, account_holder')
+        .eq('user_id', user.id)
+        .single();
+      return NextResponse.json({ account: newAccount, created: true });
+    }
+
+    // Fallback: direct INSERT with simple sequence approach
+    console.warn('[VELTRIX] provision_account_for_user RPC not available, falling back to direct insert:', rpcError?.message);
+
+    // Build account number — fetch highest existing to avoid collisions
+    const { data: maxRow } = await supabase
       .from('financial_accounts')
       .select('account_number')
       .like('account_number', 'VLX-GBP-%')
@@ -56,19 +74,14 @@ export async function POST(request) {
       .maybeSingle();
 
     let nextSeq = 1;
-    if (countData?.account_number) {
-      const parts = countData.account_number.split('-');
-      const lastNum = parseInt(parts[parts.length - 1], 10);
-      if (!isNaN(lastNum)) nextSeq = lastNum + 1;
+    if (maxRow?.account_number) {
+      const parts = maxRow.account_number.split('-');
+      const n     = parseInt(parts[parts.length - 1], 10);
+      if (!isNaN(n)) nextSeq = n + 1;
     }
     const accountNumber = `VLX-GBP-${String(nextSeq).padStart(8, '0')}`;
+    const holderName    = `${user.user_metadata?.first_name || ''} ${user.user_metadata?.last_name || ''}`.trim() || user.email.split('@')[0];
 
-    // Build holder name from metadata
-    const firstName  = user.user_metadata?.first_name || '';
-    const lastName   = user.user_metadata?.last_name  || '';
-    const holderName = `${firstName} ${lastName}`.trim() || user.email.split('@')[0];
-
-    // Create the financial account
     const { data: account, error: accError } = await supabase
       .from('financial_accounts')
       .insert({
@@ -87,7 +100,7 @@ export async function POST(request) {
       .single();
 
     if (accError) {
-      // Handle race condition — another request created the account first
+      // 23505 = unique_violation — another concurrent request beat us
       if (accError.code === '23505') {
         const { data: raceExisting } = await supabase
           .from('financial_accounts')
@@ -96,17 +109,17 @@ export async function POST(request) {
           .single();
         return NextResponse.json({ account: raceExisting, created: false });
       }
-      throw new Error(`Account creation failed: ${accError.message}`);
+      console.error('[VELTRIX] account/setup insert error:', accError.message);
+      throw new Error(accError.message);
     }
 
-    // Create initial balance
     await supabase.from('sim_balances').insert({
       financial_account_id: account.id,
       user_id:              user.id,
       currency_code:        'GBP',
-      balance_minor:        1000000, // £10,000.00
+      balance_minor:        1000000,
       is_simulation:        true,
-    });
+    }).then(() => {});
 
     return NextResponse.json({ account, created: true });
   } catch (err) {

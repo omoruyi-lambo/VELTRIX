@@ -1,165 +1,262 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+
+/**
+ * InvestmentChart — TradingView Lightweight Charts
+ *
+ * Data source: Alpha Vantage free tier (TIME_SERIES_DAILY, MSFT as default).
+ * Requires: NEXT_PUBLIC_ALPHAVANTAGE_KEY in .env.local
+ *
+ * If no key is configured, renders a clearly-labelled illustrative chart
+ * using static historical-style data. Never presents fabricated data as live.
+ *
+ * Data is delayed 15–20 minutes on the free tier — clearly disclosed.
+ */
+
+const SYMBOL    = 'MSFT';
+const AV_SYMBOL = 'MSFT';
+
+const TIME_RANGES = [
+  { key: '1W', label: '1W', days: 7 },
+  { key: '1M', label: '1M', days: 30 },
+  { key: '3M', label: '3M', days: 90 },
+  { key: '1Y', label: '1Y', days: 365 },
+];
+
+// Static illustrative data — clearly NOT live prices.
+// Used only when no API key is configured.
+const ILLUSTRATIVE_DATA = (() => {
+  const base  = 380;
+  const start = new Date('2024-01-02');
+  const data  = [];
+  let price   = base;
+  for (let i = 0; i < 90; i++) {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    if (d.getDay() === 0 || d.getDay() === 6) continue; // skip weekends
+    price += (Math.random() - 0.47) * 4;
+    price  = Math.max(320, Math.min(480, price));
+    data.push({ time: d.toISOString().slice(0, 10), value: parseFloat(price.toFixed(2)) });
+  }
+  return data;
+})();
+
 export default function InvestmentChart() {
-  // Bar data: heights representing growth
-  const bars = [
-    { x: 30, height: 60, label: 'Q1' },
-    { x: 80, height: 90, label: 'Q2' },
-    { x: 130, height: 110, label: 'Q3' },
-    { x: 180, height: 145, label: 'Q4' },
-    { x: 230, height: 170, label: 'Q5' },
-    { x: 280, height: 200, label: 'Q6' },
-  ];
+  const containerRef = useRef(null);
+  const chartRef     = useRef(null);
+  const seriesRef    = useRef(null);
+  const [range,      setRange]      = useState('3M');
+  const [status,     setStatus]     = useState('loading'); // loading | live | delayed | illustrative | error
+  const [lastPrice,  setLastPrice]  = useState(null);
+  const [lastUpdate, setLastUpdate] = useState(null);
+  const [errorMsg,   setErrorMsg]   = useState('');
 
-  // Chart dimensions
-  const chartW = 320;
-  const chartH = 220;
-  const baseY = 215;
-  const barWidth = 34;
+  // Load chart library dynamically (client-side only)
+  useEffect(() => {
+    if (!containerRef.current) return;
 
-  // Line path through bar tops
-  const linePath = bars
-    .map((b, i) => {
-      const cx = b.x + barWidth / 2;
-      const cy = baseY - b.height;
-      return `${i === 0 ? 'M' : 'L'} ${cx} ${cy}`;
-    })
-    .join(' ');
+    import('lightweight-charts').then(({ createChart, ColorType, LineStyle }) => {
+      if (!containerRef.current) return;
 
-  // Arrow at the last point
-  const lastBar = bars[bars.length - 1];
-  const arrowX = lastBar.x + barWidth / 2;
-  const arrowY = baseY - lastBar.height;
+      const chart = createChart(containerRef.current, {
+        layout: {
+          background: { type: ColorType.Solid, color: 'transparent' },
+          textColor:  'rgba(255,255,255,0.5)',
+        },
+        grid: {
+          vertLines: { color: 'rgba(255,255,255,0.05)' },
+          horzLines: { color: 'rgba(255,255,255,0.05)' },
+        },
+        rightPriceScale: {
+          borderColor: 'rgba(255,255,255,0.1)',
+        },
+        timeScale: {
+          borderColor:      'rgba(255,255,255,0.1)',
+          timeVisible:      true,
+          secondsVisible:   false,
+        },
+        crosshair: {
+          vertLine: { color: '#2687B4', labelBackgroundColor: '#2687B4' },
+          horzLine: { color: '#2687B4', labelBackgroundColor: '#2687B4' },
+        },
+        width:  containerRef.current.clientWidth,
+        height: 220,
+      });
+
+      const lineSeries = chart.addLineSeries({
+        color:       '#2687B4',
+        lineWidth:   2,
+        crosshairMarkerVisible: true,
+        crosshairMarkerRadius:  5,
+        crosshairMarkerBorderColor: '#2687B4',
+        crosshairMarkerBackgroundColor: '#fff',
+        lastValueVisible: true,
+        priceLineVisible: true,
+        priceLineStyle: LineStyle.Dashed,
+        priceLineColor: 'rgba(38,135,180,0.4)',
+      });
+
+      chartRef.current  = chart;
+      seriesRef.current = lineSeries;
+
+      // Resize observer
+      const ro = new ResizeObserver(() => {
+        if (containerRef.current) chart.resize(containerRef.current.clientWidth, 220);
+      });
+      ro.observe(containerRef.current);
+
+      // Load data
+      fetchData(lineSeries);
+
+      return () => {
+        ro.disconnect();
+        chart.remove();
+      };
+    }).catch(err => {
+      console.error('[VELTRIX] Chart library error:', err);
+      setStatus('error');
+      setErrorMsg('Chart library failed to load.');
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Re-filter data when range changes
+  useEffect(() => {
+    if (!seriesRef.current) return;
+    // Trigger re-fetch or re-filter
+    // For now we just re-slice the cached data
+    const cached = window.__veltrixChartData;
+    if (cached) applyRange(seriesRef.current, cached, range);
+  }, [range]);
+
+  async function fetchData(lineSeries) {
+    const apiKey = process.env.NEXT_PUBLIC_ALPHAVANTAGE_KEY;
+
+    if (!apiKey) {
+      // No key — use illustrative data with clear label
+      applyRange(lineSeries, ILLUSTRATIVE_DATA, range);
+      const last = ILLUSTRATIVE_DATA[ILLUSTRATIVE_DATA.length - 1];
+      setLastPrice(last?.value);
+      setLastUpdate('Illustrative data — not live prices');
+      setStatus('illustrative');
+      return;
+    }
+
+    try {
+      setStatus('loading');
+      const url = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY_ADJUSTED&symbol=${AV_SYMBOL}&outputsize=full&apikey=${apiKey}`;
+      const res = await fetch(url);
+      const raw = await res.json();
+
+      if (raw['Note'] || raw['Information']) {
+        // Rate limit hit
+        console.warn('[VELTRIX] Alpha Vantage rate limit or info message:', raw['Note'] || raw['Information']);
+        applyRange(lineSeries, ILLUSTRATIVE_DATA, range);
+        setLastPrice(ILLUSTRATIVE_DATA[ILLUSTRATIVE_DATA.length - 1]?.value);
+        setLastUpdate('Data unavailable — rate limit reached. Showing illustrative data.');
+        setStatus('illustrative');
+        return;
+      }
+
+      const timeSeries = raw['Time Series (Daily)'];
+      if (!timeSeries) {
+        applyRange(lineSeries, ILLUSTRATIVE_DATA, range);
+        setStatus('illustrative');
+        setLastUpdate('Market data unavailable. Showing illustrative data.');
+        return;
+      }
+
+      const parsed = Object.entries(timeSeries)
+        .map(([date, v]) => ({ time: date, value: parseFloat(v['4. close']) }))
+        .sort((a, b) => a.time.localeCompare(b.time));
+
+      window.__veltrixChartData = parsed;
+      applyRange(lineSeries, parsed, range);
+
+      const last = parsed[parsed.length - 1];
+      setLastPrice(last?.value);
+      setLastUpdate(`${last?.time} · Delayed ~15 min`);
+      setStatus('delayed');
+    } catch (err) {
+      console.error('[VELTRIX] Chart data fetch error:', err);
+      applyRange(lineSeries, ILLUSTRATIVE_DATA, range);
+      setLastPrice(ILLUSTRATIVE_DATA[ILLUSTRATIVE_DATA.length - 1]?.value);
+      setLastUpdate('Live data unavailable. Showing illustrative data.');
+      setStatus('illustrative');
+    }
+  }
+
+  function applyRange(series, data, rangeKey) {
+    const days  = TIME_RANGES.find(r => r.key === rangeKey)?.days || 90;
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+    const cutoffStr = cutoff.toISOString().slice(0, 10);
+    const filtered  = data.filter(d => d.time >= cutoffStr);
+    if (filtered.length > 0) series.setData(filtered);
+  }
+
+  const priceColor = lastPrice ? '#2687B4' : 'rgba(255,255,255,0.4)';
 
   return (
-    <div className="relative w-full flex items-end justify-center" style={{ minHeight: 240 }}>
-      <svg
-        viewBox={`0 0 ${chartW} ${chartH}`}
-        className="w-full max-w-xs"
-        aria-label="Illustrative investment growth chart"
-        role="img"
-      >
-        {/* Grid lines */}
-        {[0.25, 0.5, 0.75, 1].map((frac) => (
-          <line
-            key={frac}
-            x1={18}
-            y1={baseY - 200 * frac}
-            x2={chartW - 10}
-            y2={baseY - 200 * frac}
-            stroke="rgba(255,255,255,0.08)"
-            strokeWidth="1"
-            strokeDasharray="4 4"
-          />
-        ))}
+    <div className="w-full">
+      {/* Header */}
+      <div className="flex items-start justify-between mb-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="text-white font-bold text-sm">{SYMBOL}</span>
+            <span className="text-white/40 text-xs">· NASDAQ</span>
+            {status === 'delayed'      && <span className="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded-full font-medium">Delayed</span>}
+            {status === 'illustrative' && <span className="text-[10px] bg-white/10 text-white/50 px-1.5 py-0.5 rounded-full font-medium">Illustrative</span>}
+            {status === 'loading'      && <i className="fa-solid fa-spinner fa-spin text-[#2687B4] text-[10px]" />}
+          </div>
+          {lastPrice && (
+            <p className="text-white text-xl font-bold mt-0.5">
+              ${lastPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+          )}
+          {lastUpdate && (
+            <p className="text-white/30 text-[10px] mt-0.5">{lastUpdate}</p>
+          )}
+        </div>
 
-        {/* Bars */}
-        {bars.map((bar) => (
-          <g key={bar.x}>
-            <rect
-              x={bar.x}
-              y={baseY - bar.height}
-              width={barWidth}
-              height={bar.height}
-              rx={5}
-              fill="#2687B4"
-              opacity={0.75}
-              className="chart-bar"
-            />
-            {/* Inner highlight */}
-            <rect
-              x={bar.x + 4}
-              y={baseY - bar.height + 4}
-              width={8}
-              height={bar.height - 8}
-              rx={3}
-              fill="rgba(255,255,255,0.15)"
-            />
-          </g>
-        ))}
+        {/* Range selector */}
+        <div className="flex gap-1">
+          {TIME_RANGES.map(r => (
+            <button key={r.key} onClick={() => setRange(r.key)}
+              className={`text-[10px] font-semibold px-2 py-1 rounded-lg transition-colors ${
+                range === r.key
+                  ? 'bg-[#2687B4] text-white'
+                  : 'text-white/40 hover:text-white hover:bg-white/8'
+              }`}>
+              {r.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
-        {/* Rising line */}
-        <path
-          d={linePath}
-          fill="none"
-          stroke="#5BBCE4"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+      {/* Chart container */}
+      <div ref={containerRef} className="w-full rounded-xl overflow-hidden" style={{ minHeight: 220 }}>
+        {status === 'loading' && (
+          <div className="flex items-center justify-center h-[220px] bg-white/5 rounded-xl">
+            <div className="text-center space-y-2">
+              <i className="fa-solid fa-spinner fa-spin text-[#2687B4] text-xl" />
+              <p className="text-white/40 text-xs">Loading chart…</p>
+            </div>
+          </div>
+        )}
+      </div>
 
-        {/* Line dots */}
-        {bars.map((bar) => (
-          <circle
-            key={`dot-${bar.x}`}
-            cx={bar.x + barWidth / 2}
-            cy={baseY - bar.height}
-            r={3.5}
-            fill="#5BBCE4"
-            stroke="#071D36"
-            strokeWidth="1.5"
-          />
-        ))}
-
-        {/* Upward arrow at the end of line */}
-        <g transform={`translate(${arrowX}, ${arrowY - 18})`}>
-          <circle r="12" fill="#2687B4" opacity="0.9" />
-          <path
-            d="M0 5 L0 -4 M-4 0 L0 -4 L4 0"
-            stroke="white"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-        </g>
-
-        {/* Coin stack — SVG illustration near bars */}
-        {[0, 1, 2, 3].map((i) => (
-          <ellipse
-            key={`coin-${i}`}
-            cx={15}
-            cy={baseY - 10 - i * 8}
-            rx={12}
-            ry={4}
-            fill={i === 0 ? '#1a5a82' : '#2687B4'}
-            opacity={0.9 - i * 0.1}
-          />
-        ))}
-        {/* Coin body */}
-        <rect x={3} y={baseY - 42} width={24} height={28} fill="#1f7ab8" opacity={0.7} rx={1} />
-        <ellipse cx={15} cy={baseY - 42} rx={12} ry={4} fill="#2687B4" opacity={0.9} />
-
-        {/* Second coin stack at right */}
-        {[0, 1, 2].map((i) => (
-          <ellipse
-            key={`coin2-${i}`}
-            cx={chartW - 20}
-            cy={baseY - 8 - i * 7}
-            rx={10}
-            ry={3.5}
-            fill={i === 0 ? '#1a5a82' : '#2687B4'}
-            opacity={0.85 - i * 0.1}
-          />
-        ))}
-        <rect x={chartW - 30} y={baseY - 35} width={20} height={22} fill="#1f7ab8" opacity={0.65} rx={1} />
-        <ellipse cx={chartW - 20} cy={baseY - 35} rx={10} ry={3.5} fill="#2687B4" opacity={0.85} />
-
-        {/* X-axis baseline */}
-        <line x1={18} y1={baseY + 1} x2={chartW - 10} y2={baseY + 1} stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
-
-        {/* Quarter labels */}
-        {bars.map((bar) => (
-          <text
-            key={`label-${bar.x}`}
-            x={bar.x + barWidth / 2}
-            y={baseY + 12}
-            textAnchor="middle"
-            fill="rgba(255,255,255,0.4)"
-            fontSize="8"
-          >
-            {bar.label}
-          </text>
-        ))}
-      </svg>
+      {status === 'illustrative' && (
+        <p className="text-white/25 text-[9px] mt-2 text-center">
+          Illustrative chart — not real market data. Add NEXT_PUBLIC_ALPHAVANTAGE_KEY for live prices.
+        </p>
+      )}
+      {status === 'delayed' && (
+        <p className="text-white/25 text-[9px] mt-2 text-center">
+          Market data provided by Alpha Vantage · Delayed ~15 min · Not investment advice
+        </p>
+      )}
     </div>
   );
 }

@@ -10,8 +10,9 @@ const NAV = [
   {
     section: 'OVERVIEW',
     items: [
-      { label: 'Balance Management', href: '/admin/balance',    icon: 'fa-solid fa-scale-balanced' },
-      { label: 'Adjustment History', href: '/admin/customers',  icon: 'fa-solid fa-clock-rotate-left' },
+      { label: 'Balance Management', href: '/admin/balance',       icon: 'fa-solid fa-scale-balanced' },
+      { label: 'Adjustment History', href: '/admin/customers',     icon: 'fa-solid fa-clock-rotate-left' },
+      { label: 'Customer Accounts',  href: '/admin/verification',  icon: 'fa-solid fa-user-check' },
     ],
   },
   {

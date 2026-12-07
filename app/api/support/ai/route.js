@@ -95,14 +95,31 @@ export async function POST(request) {
   try {
     const supabase   = getSupabaseServiceClient();
     const authHeader = request.headers.get('authorization') || '';
-    const token      = authHeader.replace('Bearer ', '');
-    if (!token) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    const token      = authHeader.replace('Bearer ', '').trim();
 
-    const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-    if (authError || !user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    // Determine user — authenticated customers get conversation persistence,
+    // unauthenticated visitors (homepage widget) get a temporary session ID.
+    let user = null;
+    let tempUserId = null;
+
+    if (token) {
+      const { data: { user: authUser }, error: authError } = await supabase.auth.getUser(token);
+      if (!authError && authUser) {
+        user = authUser;
+      }
+      // If token is present but invalid, still allow — treat as anonymous
+    }
+
+    // For unauthenticated requests, use IP + user-agent as a rate-limit key
+    if (!user) {
+      const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+      tempUserId = `anon:${ip}`;
+    }
+
+    const rateLimitKey = user?.id || tempUserId;
 
     // Rate limit check
-    if (!checkRateLimit(user.id)) {
+    if (!checkRateLimit(rateLimitKey)) {
       return NextResponse.json({ error: FALLBACKS.rate_limit, rateLimited: true }, { status: 429 });
     }
 
@@ -116,32 +133,35 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Message too long (max 1000 characters)' }, { status: 400 });
     }
 
-    // Resolve conversation — always verify the conversation belongs to this user
-    let conversation;
-    if (existingConvId) {
-      const { data } = await supabase
-        .from('support_conversations')
-        .select('*')
-        .eq('id', existingConvId)
-        .eq('user_id', user.id)
-        .maybeSingle();
-      conversation = data;
-    }
-    if (!conversation) {
-      conversation = await getOrCreateConversation(user.id, 'AI Support Chat');
-    }
-    if (!conversation) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+    // Conversation persistence only for authenticated users
+    let conversation = null;
+    if (user) {
+      if (existingConvId) {
+        const { data } = await supabase
+          .from('support_conversations')
+          .select('*')
+          .eq('id', existingConvId)
+          .eq('user_id', user.id)
+          .maybeSingle();
+        conversation = data;
+      }
+      if (!conversation) {
+        conversation = await getOrCreateConversation(user.id, 'AI Support Chat');
+      }
 
-    // Save customer message
-    await saveMessage({
-      conversationId: conversation.id,
-      senderId:       user.id,
-      senderType:     'customer',
-      content:        message.trim(),
-    });
+      // Save customer message
+      if (conversation) {
+        await saveMessage({
+          conversationId: conversation.id,
+          senderId:       user.id,
+          senderType:     'customer',
+          content:        message.trim(),
+        });
+      }
+    }
 
-    // Handover detection
-    if (detectHandover(message)) {
+    // Handover detection (authenticated users only — needs a conversation)
+    if (user && conversation && detectHandover(message)) {
       await requestHumanHandover(conversation.id);
       const handoverMsg = await saveMessage({
         conversationId: conversation.id,
@@ -161,14 +181,13 @@ export async function POST(request) {
     // No API key — graceful fallback
     const groqApiKey = process.env.GROQ_API_KEY;
     if (!groqApiKey) {
-      const fbMsg = await saveMessage({
-        conversationId: conversation.id,
-        senderId:       null,
-        senderType:     'ai',
-        content:        FALLBACKS.no_key,
-        metadata:       { type: 'fallback', reason: 'no_api_key' },
-      });
-      return NextResponse.json({ reply: FALLBACKS.no_key, conversationId: conversation.id, handover: false, messageId: fbMsg.id });
+      console.warn('[VELTRIX] GROQ_API_KEY is not set. Add it to .env.local or Vercel environment variables.');
+      const fallback = FALLBACKS.no_key;
+      if (user && conversation) {
+        const fbMsg = await saveMessage({ conversationId: conversation.id, senderId: null, senderType: 'ai', content: fallback, metadata: { type: 'fallback', reason: 'no_api_key' } });
+        return NextResponse.json({ reply: fallback, conversationId: conversation?.id, handover: false, messageId: fbMsg.id });
+      }
+      return NextResponse.json({ reply: fallback, handover: false });
     }
 
     // Build messages for Groq
@@ -182,8 +201,8 @@ export async function POST(request) {
     ];
 
     // Call Groq
-    const groq   = new Groq({ apiKey: groqApiKey });
-    let aiReply  = '';
+    const groq = new Groq({ apiKey: groqApiKey });
+    let aiReply    = '';
     let tokensUsed = 0;
 
     try {
@@ -196,62 +215,65 @@ export async function POST(request) {
       });
       aiReply    = completion.choices?.[0]?.message?.content?.trim() || '';
       tokensUsed = completion.usage?.total_tokens || 0;
+      console.log(`[VELTRIX] Groq response: ${tokensUsed} tokens`);
     } catch (groqErr) {
-      console.error('[VELTRIX] Groq API error:', groqErr?.message || groqErr);
+      console.error('[VELTRIX] Groq API error:', {
+        status:  groqErr?.status,
+        message: groqErr?.message,
+        code:    groqErr?.code,
+      });
 
       let fallbackText = FALLBACKS.groq_error;
       if (groqErr?.status === 429) fallbackText = FALLBACKS.rate_limit;
-      if (groqErr?.status === 401) fallbackText = FALLBACKS.no_key;
+      if (groqErr?.status === 401) {
+        fallbackText = FALLBACKS.no_key;
+        console.error('[VELTRIX] Groq 401 — check GROQ_API_KEY value is correct.');
+      }
       if (groqErr?.code === 'ENOTFOUND' || groqErr?.code === 'ECONNREFUSED') fallbackText = FALLBACKS.network;
 
-      const fbMsg = await saveMessage({
-        conversationId: conversation.id,
-        senderId:       null,
-        senderType:     'ai',
-        content:        fallbackText,
-        metadata:       { type: 'groq_error', error: groqErr?.message },
-      });
-      return NextResponse.json({ reply: fallbackText, conversationId: conversation.id, handover: false, messageId: fbMsg.id });
+      if (user && conversation) {
+        const fbMsg = await saveMessage({ conversationId: conversation.id, senderId: null, senderType: 'ai', content: fallbackText, metadata: { type: 'groq_error', error: groqErr?.message } });
+        return NextResponse.json({ reply: fallbackText, conversationId: conversation?.id, handover: false, messageId: fbMsg.id });
+      }
+      return NextResponse.json({ reply: fallbackText, handover: false });
     }
 
     if (!aiReply) {
-      const fbMsg = await saveMessage({
-        conversationId: conversation.id,
-        senderId:       null,
-        senderType:     'ai',
-        content:        FALLBACKS.empty,
-        metadata:       { type: 'empty_response' },
-      });
-      return NextResponse.json({ reply: FALLBACKS.empty, conversationId: conversation.id, handover: false, messageId: fbMsg.id });
+      const fallbackText = FALLBACKS.empty;
+      if (user && conversation) {
+        const fbMsg = await saveMessage({ conversationId: conversation.id, senderId: null, senderType: 'ai', content: fallbackText, metadata: { type: 'empty_response' } });
+        return NextResponse.json({ reply: fallbackText, conversationId: conversation?.id, handover: false, messageId: fbMsg.id });
+      }
+      return NextResponse.json({ reply: fallbackText, handover: false });
     }
 
-    // Detect if AI itself suggests a handover
     const aiSuggestsHandover = aiReply.toLowerCase().includes('human agent') ||
                                aiReply.toLowerCase().includes('support team') ||
                                aiReply.toLowerCase().includes('connect you with');
 
-    // Save AI reply
-    const aiMessage = await saveMessage({
-      conversationId: conversation.id,
-      senderId:       null,
-      senderType:     'ai',
-      content:        aiReply,
-      metadata:       { type: 'ai_response', model: 'llama-3.3-70b-versatile', tokensUsed },
-    });
-
-    if (aiSuggestsHandover) {
-      await requestHumanHandover(conversation.id);
+    // Save AI reply (authenticated users only)
+    let aiMessageId = null;
+    if (user && conversation) {
+      const aiMessage = await saveMessage({
+        conversationId: conversation.id,
+        senderId:       null,
+        senderType:     'ai',
+        content:        aiReply,
+        metadata:       { type: 'ai_response', model: 'llama-3.3-70b-versatile', tokensUsed },
+      });
+      aiMessageId = aiMessage.id;
+      if (aiSuggestsHandover) await requestHumanHandover(conversation.id);
     }
 
     return NextResponse.json({
       reply:          aiReply,
-      conversationId: conversation.id,
+      conversationId: conversation?.id || null,
       handover:       aiSuggestsHandover,
-      messageId:      aiMessage.id,
+      messageId:      aiMessageId,
     });
 
   } catch (err) {
-    console.error('[VELTRIX] AI route unhandled error:', err);
+    console.error('[VELTRIX] AI route unhandled error:', err.message);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
