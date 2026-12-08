@@ -21,7 +21,7 @@ export async function GET() {
     groqKeyPrefix:     groqKey ? groqKey.slice(0, 7) + '…' : null,
     supabaseUrlSet:    Boolean(supabaseUrl),
     serviceKeySet:     Boolean(serviceKey),
-    model:             'llama-3.3-70b-versatile',
+    model:             'openai/gpt-oss-120b',
     sdkVersion,
     endpoint:          '/api/support/ai',
     method:            'POST',

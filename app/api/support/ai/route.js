@@ -232,41 +232,57 @@ export async function POST(request) {
     { role: 'user', content: message.trim() },
   ];
 
-  // ── Step 7: Call Groq ─────────────────────────────────────────────────────
+  // ── Step 7: Call Groq — try models in order until one works ─────────────
   let aiReply    = '';
   let tokensUsed = 0;
 
-  try {
-    const groq = new Groq({ apiKey: groqApiKey });
-    const completion = await groq.chat.completions.create({
-      model:       'llama-3.3-70b-versatile',
-      messages:    groqMessages,
-      max_tokens:  450,
-      temperature: 0.4,
-    });
+  // Model priority list — confirmed available on this Groq account
+  const MODELS = [
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+    'qwen/qwen3.8-27b',
+    'allam-2-7b',
+  ];
 
-    aiReply    = completion.choices?.[0]?.message?.content?.trim() || '';
-    tokensUsed = completion.usage?.total_tokens || 0;
+  let lastGroqError = null;
 
-    console.log(`[VELTRIX] Groq OK — model: llama-3.3-70b-versatile, tokens: ${tokensUsed}`);
-  } catch (groqErr) {
-    // Log the status code and message — never the key
-    const status  = groqErr?.status;
-    const errMsg  = groqErr?.message || 'Unknown error';
-    console.error(`[VELTRIX] Groq error — status: ${status}, message: ${errMsg}`);
+  for (const modelId of MODELS) {
+    try {
+      const groq = new Groq({ apiKey: groqApiKey });
+      const completion = await groq.chat.completions.create({
+        model:       modelId,
+        messages:    groqMessages,
+        max_tokens:  450,
+        temperature: 0.4,
+      });
+      aiReply    = completion.choices?.[0]?.message?.content?.trim() || '';
+      tokensUsed = completion.usage?.total_tokens || 0;
+      console.log(`[VELTRIX] Groq OK — model: ${modelId}, tokens: ${tokensUsed}`);
+      lastGroqError = null;
+      break; // success — stop trying
+    } catch (groqErr) {
+      lastGroqError = groqErr;
+      console.warn(`[VELTRIX] Groq model ${modelId} failed — status: ${groqErr?.status}, msg: ${groqErr?.message}`);
+      // 404 = model not available on this tier — try next
+      // 401 = bad key — no point retrying
+      if (groqErr?.status === 401) break;
+    }
+  }
+
+  if (lastGroqError) {
+    const status = lastGroqError?.status;
+    const errMsg = lastGroqError?.message || 'Unknown error';
+    console.error(`[VELTRIX] All Groq models failed — last status: ${status}, message: ${errMsg}`);
 
     let reply = "I'm having trouble right now. Please try again in a moment or contact support@veltrix.com.";
     if (status === 401) {
-      console.error('[VELTRIX] Groq 401 — GROQ_API_KEY is set but invalid. Check the key value in Vercel.');
-      reply = 'The AI assistant is experiencing a configuration issue. Please contact support@veltrix.com.';
+      console.error('[VELTRIX] Groq 401 — GROQ_API_KEY value is invalid. Check the key in Vercel settings.');
+      reply = 'The AI assistant has a configuration issue. Please contact support@veltrix.com.';
     } else if (status === 429) {
-      reply = 'The AI assistant is busy right now. Please try again in a moment.';
-    } else if (status === 404) {
-      console.error('[VELTRIX] Groq 404 — model not found. Check model ID.');
-      reply = 'The AI service is temporarily unavailable. Please contact support@veltrix.com.';
+      reply = 'The AI assistant is busy. Please try again in a moment.';
     }
 
-    return NextResponse.json({ reply, handover: false, groqStatus: status });
+    return NextResponse.json({ reply, handover: false, groqStatus: status, groqError: errMsg });
   }
 
   if (!aiReply) {
