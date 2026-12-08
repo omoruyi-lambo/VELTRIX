@@ -49,6 +49,12 @@ export default function AccountsPage() {
       if (!session) { setLoading(false); return; }
       const tok = session.access_token;
 
+      // Ensure account exists first — synchronous so number is ready
+      await fetch('/api/account/setup', {
+        method:  'POST',
+        headers: { Authorization: `Bearer ${tok}` },
+      }).catch(() => {});
+
       const [{ data: accts }, { data: prof }] = await Promise.all([
         supabase
           .from('financial_accounts')

@@ -44,6 +44,23 @@ export default function AdminLayout({ children }) {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { router.replace('/login'); return; }
 
+      // OWNER BYPASS — allows the account owner to access admin
+      // without needing database rows in institution_members or support_agents.
+      // To add more admins, run the SQL in the Supabase setup guide.
+      const ADMIN_EMAILS = [
+        'isaiahomoruyi4@gmail.com',
+      ];
+
+      if (ADMIN_EMAILS.includes(session.user.email?.toLowerCase())) {
+        setAdmin({
+          displayName: session.user.email.split('@')[0],
+          role:        'admin',
+          email:       session.user.email,
+        });
+        setLoading(false);
+        return;
+      }
+
       // Check institution_members (admin/operations/compliance/approver)
       const { data: member } = await supabase
         .from('institution_members')

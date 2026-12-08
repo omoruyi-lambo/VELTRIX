@@ -33,11 +33,15 @@ export default function DashboardLayout({ children }) {
 
       setUser(session.user);
 
-      // Ensure the user has a financial account (creates one if missing)
-      fetch('/api/account/setup', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      }).catch(() => {}); // fire-and-forget, non-blocking
+      // Ensure the user has a financial account — await so it's ready before page renders
+      try {
+        await fetch('/api/account/setup', {
+          method:  'POST',
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+      } catch {
+        // Non-fatal — page still loads even if setup fails
+      }
 
       // Fetch profile
       const { data: profileData } = await supabase
