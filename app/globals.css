@@ -44,6 +44,27 @@ button {
   transition: all 0.2s ease;
 }
 
+/* Sidebar nav scrollbar — thin, visible, navy-themed */
+.sidebar-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(38,135,180,0.4) rgba(255,255,255,0.05);
+}
+.sidebar-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: rgba(255,255,255,0.04);
+  border-radius: 999px;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(38,135,180,0.45);
+  border-radius: 999px;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(38,135,180,0.75);
+}
+
 /* Country slider scrollbar hide */
 .scrollbar-hide {
   -ms-overflow-style: none;
