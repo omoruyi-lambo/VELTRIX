@@ -118,22 +118,23 @@ export default function AdminVerificationPage() {
     setRepairMsg('');
     try {
       const tok = await getToken();
-      // Call the account setup API for this user's account
-      // The setup route is designed to be safe/idempotent
-      const r = await fetch('/api/account/setup', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${tok}` },
+      // Use the admin provision endpoint — targets the selected user, not the admin
+      const r = await fetch('/api/admin/accounts/provision', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+        body:    JSON.stringify({ userId: selected.user_id }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error);
-      setRepairMsg(d.created
-        ? `Account created successfully. Number: ${d.account?.account_number}`
-        : `Account already exists: ${d.account?.account_number}`
+      if (!r.ok) throw new Error(d.error || 'Provision failed');
+      setRepairMsg(
+        d.created
+          ? `✓ Account created: ${d.accountNumber}`
+          : `Account already exists: ${d.accountNumber}`
       );
       // Refresh detail
       await handleSelect(selected);
     } catch (e) {
-      setRepairMsg(`Repair failed: ${e.message}`);
+      setRepairMsg(`✗ ${e.message}`);
     } finally {
       setRepairLoading(false);
     }
