@@ -115,11 +115,27 @@ export async function POST(request) {
     const holderName = `${targetMeta.first_name || ''} ${targetMeta.last_name || ''}`.trim() ||
                        targetEmail?.split('@')[0] || 'Account Holder';
 
+    // Get or create institution
+    let institutionId = null;
+    try {
+      const { data: inst } = await supabase
+        .from('institutions').select('id').eq('slug','veltrix').maybeSingle();
+      if (inst) {
+        institutionId = inst.id;
+      } else {
+        const { data: newInst } = await supabase
+          .from('institutions')
+          .insert({ name:'VELTRIX', slug:'veltrix', country_code:'GB', operating_currency:'GBP', status:'active' })
+          .select('id').single();
+        institutionId = newInst?.id || null;
+      }
+    } catch { /* fall through with null */ }
+
     const { data: account, error: accErr } = await supabase
       .from('financial_accounts')
       .insert({
         user_id:           targetUserId,
-        institution_id:    null,
+        institution_id:    institutionId,
         account_reference: `REF-${targetUserId.slice(0, 8).toUpperCase()}-GBP`,
         account_number:    accountNumber,
         account_type:      'current',

@@ -82,11 +82,35 @@ export async function POST(request) {
     const accountNumber = `VLX-GBP-${String(nextSeq).padStart(8, '0')}`;
     const holderName    = `${user.user_metadata?.first_name || ''} ${user.user_metadata?.last_name || ''}`.trim() || user.email.split('@')[0];
 
+    // Get or create the default institution ID
+    let institutionId = null;
+    try {
+      const { data: inst } = await supabase
+        .from('institutions')
+        .select('id')
+        .eq('slug', 'veltrix')
+        .maybeSingle();
+
+      if (inst) {
+        institutionId = inst.id;
+      } else {
+        const { data: newInst } = await supabase
+          .from('institutions')
+          .insert({ name: 'VELTRIX', slug: 'veltrix', country_code: 'GB', operating_currency: 'GBP', status: 'active' })
+          .select('id')
+          .single();
+        institutionId = newInst?.id || null;
+      }
+    } catch {
+      // institution table may not exist yet — institution_id will be null
+      // which works if the column allows null in this deployment
+    }
+
     const { data: account, error: accError } = await supabase
       .from('financial_accounts')
       .insert({
         user_id:           user.id,
-        institution_id:    null,
+        institution_id:    institutionId,
         account_reference: `REF-${user.id.slice(0, 8).toUpperCase()}-GBP`,
         account_number:    accountNumber,
         account_type:      'current',
