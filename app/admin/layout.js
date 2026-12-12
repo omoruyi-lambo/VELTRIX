@@ -10,22 +10,23 @@ const NAV = [
   {
     section: 'OVERVIEW',
     items: [
-      { label: 'Balance Management', href: '/admin/balance',       icon: 'fa-solid fa-scale-balanced' },
-      { label: 'Adjustment History', href: '/admin/customers',     icon: 'fa-solid fa-clock-rotate-left' },
-      { label: 'Customer Accounts',  href: '/admin/verification',  icon: 'fa-solid fa-user-check' },
+      { label: 'Balance Management', href: '/admin/balance',      icon: 'fa-solid fa-scale-balanced' },
+      { label: 'All Customers',      href: '/admin/accounts',     icon: 'fa-solid fa-users' },
+      { label: 'Customer Accounts',  href: '/admin/verification', icon: 'fa-solid fa-user-check' },
+      { label: 'Adjustment History', href: '/admin/customers',    icon: 'fa-solid fa-clock-rotate-left' },
     ],
   },
   {
     section: 'TRANSFERS',
     items: [
-      { label: 'All Transfers',  href: '/admin/transfers', icon: 'fa-solid fa-arrow-right-arrow-left' },
+      { label: 'All Transfers', href: '/admin/transfers', icon: 'fa-solid fa-arrow-right-arrow-left' },
     ],
   },
   {
     section: 'AI & SUPPORT',
     items: [
-      { label: 'AI Settings',    href: '/admin/ai',       icon: 'fa-solid fa-robot' },
-      { label: 'Support Queue',  href: '/admin/support',  icon: 'fa-solid fa-headset' },
+      { label: 'AI Settings',   href: '/admin/ai',      icon: 'fa-solid fa-robot' },
+      { label: 'Support Queue', href: '/admin/support', icon: 'fa-solid fa-headset' },
     ],
   },
 ];
