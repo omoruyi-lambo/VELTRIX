@@ -25,8 +25,8 @@ const NAV = [
   {
     section: 'AI & SUPPORT',
     items: [
-      { label: 'AI Settings',   href: '/admin/ai',      icon: 'fa-solid fa-robot' },
-      { label: 'Support Queue', href: '/admin/support', icon: 'fa-solid fa-headset' },
+      { label: 'AI Settings',    href: '/admin/ai',      icon: 'fa-solid fa-robot' },
+      { label: 'Support Inbox',  href: '/admin/support', icon: 'fa-solid fa-headset' },
     ],
   },
 ];

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import DashboardSidebar from '@/components/dashboard/DashboardSidebar';
 import DashboardTopbar from '@/components/dashboard/DashboardTopbar';
+import LiveSupportChat from '@/components/support/LiveSupportChat';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
 export default function DashboardLayout({ children }) {
@@ -130,6 +131,8 @@ export default function DashboardLayout({ children }) {
         <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
           {children}
         </main>
+        {/* Live support chat — available on all dashboard pages */}
+        <LiveSupportChat user={user} />
       </div>
     </div>
   );
