@@ -58,10 +58,33 @@ export default function AdminAccountsPage() {
     setProvisioning(null);
   };
 
-  const noAcct = accounts.filter(a => !a.account_number);
+  const [provisioningAll, setProvisioningAll] = useState(false);
+  const [provAllMsg,      setProvAllMsg]      = useState('');
+
+  const provisionAll = useCallback(async () => {
+    setProvisioningAll(true);
+    setProvAllMsg('');
+    try {
+      const tok = await getToken();
+      // List all auth users and provision those without accounts
+      const r = await fetch('/api/admin/accounts/provision-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      setProvAllMsg(`Done — ${d.created} accounts created, ${d.existing} already existed`);
+      await load(search);
+    } catch (e) {
+      setProvAllMsg(`Error: ${e.message}`);
+    }
+    setProvisioningAll(false);
+  }, [getToken, load, search]);
+
+  const noAcct  = accounts.filter(a => !a.account_number);
   const hasAcct = accounts.filter(a => a.account_number);
-  const getName = a => a.account_holder || `${a.profiles?.first_name||''} ${a.profiles?.last_name||''}`.trim() || 'Customer';
-  const getBal  = a => { const b = Array.isArray(a.sim_balances) ? a.sim_balances[0] : a.sim_balances; return b?.balance_minor ?? null; };
+  const getName = a => a.account_holder || `${a.profile?.first_name||''} ${a.profile?.last_name||''}`.trim() || 'Customer';
+  const getBal  = a => { const b = a.sim_balance; return b?.balance_minor ?? null; };
 
   return (
     <div className="space-y-6 max-w-6xl">
@@ -73,6 +96,21 @@ export default function AdminAccountsPage() {
         <Link href="/admin/balance" className="inline-flex items-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors">
           <i className="fa-solid fa-scale-balanced text-xs" /> Balance Management
         </Link>
+      </div>
+
+      {/* Provision all unprovisioned users */}
+      <div className="bg-[#DCECF7] border border-[#b8d8ef] rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+        <div className="flex-1">
+          <p className="text-sm font-semibold text-[#14283D]">Missing customers from the list?</p>
+          <p className="text-xs text-[#52657A] mt-0.5">
+            If registered users are not appearing, they may not have a financial account yet. Click to create accounts for all users who are missing one.
+          </p>
+          {provAllMsg && <p className={`text-xs font-semibold mt-2 ${provAllMsg.startsWith('Error') ? 'text-red-600' : 'text-green-700'}`}>{provAllMsg}</p>}
+        </div>
+        <button onClick={provisionAll} disabled={provisioningAll}
+          className="flex-shrink-0 flex items-center gap-2 bg-[#14283D] hover:bg-[#263B50] disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors">
+          {provisioningAll ? <><i className="fa-solid fa-spinner fa-spin text-xs" /> Working…</> : <><i className="fa-solid fa-users-gear text-xs" /> Provision All Users</>}
+        </button>
       </div>
 
       {/* Search */}

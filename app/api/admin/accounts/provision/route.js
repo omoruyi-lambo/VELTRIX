@@ -115,17 +115,21 @@ export async function POST(request) {
     const holderName = `${targetMeta.first_name || ''} ${targetMeta.last_name || ''}`.trim() ||
                        targetEmail?.split('@')[0] || 'Account Holder';
 
-    // Get or create institution
+    // Get or create institution — find any existing one first
     let institutionId = null;
     try {
       const { data: inst } = await supabase
-        .from('institutions').select('id').eq('slug','SORELO').maybeSingle();
+        .from('institutions')
+        .select('id')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
       if (inst) {
         institutionId = inst.id;
       } else {
         const { data: newInst } = await supabase
           .from('institutions')
-          .insert({ name:'SORELO', slug:'SORELO', country_code:'GB', operating_currency:'GBP', status:'active' })
+          .insert({ name:'SORELO', slug:'sorelo', country_code:'GB', operating_currency:'GBP', status:'active' })
           .select('id').single();
         institutionId = newInst?.id || null;
       }

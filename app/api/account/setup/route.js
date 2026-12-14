@@ -82,13 +82,15 @@ export async function POST(request) {
     const accountNumber = `VLX-GBP-${String(nextSeq).padStart(8, '0')}`;
     const holderName    = `${user.user_metadata?.first_name || ''} ${user.user_metadata?.last_name || ''}`.trim() || user.email.split('@')[0];
 
-    // Get or create the default institution ID
+    // Get or create institution — check for any existing institution first
     let institutionId = null;
     try {
+      // Find any active institution (slug may be 'veltrix', 'SORELO', or 'sorelo')
       const { data: inst } = await supabase
         .from('institutions')
         .select('id')
-        .eq('slug', 'SORELO')
+        .order('created_at', { ascending: true })
+        .limit(1)
         .maybeSingle();
 
       if (inst) {
@@ -96,14 +98,13 @@ export async function POST(request) {
       } else {
         const { data: newInst } = await supabase
           .from('institutions')
-          .insert({ name: 'SORELO', slug: 'SORELO', country_code: 'GB', operating_currency: 'GBP', status: 'active' })
+          .insert({ name: 'SORELO', slug: 'sorelo', country_code: 'GB', operating_currency: 'GBP', status: 'active' })
           .select('id')
           .single();
         institutionId = newInst?.id || null;
       }
     } catch {
-      // institution table may not exist yet — institution_id will be null
-      // which works if the column allows null in this deployment
+      // institution table may not exist yet — will fail on NOT NULL if required
     }
 
     const { data: account, error: accError } = await supabase
