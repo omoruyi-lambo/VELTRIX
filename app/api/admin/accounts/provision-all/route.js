@@ -4,13 +4,14 @@ import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 /**
  * POST /api/admin/accounts/provision-all
  *
- * Sources users from the `profiles` table (populated by Supabase signup trigger).
- * Does NOT require auth.admin.listUsers() — works without service-role admin scope.
+ * Provisions financial accounts for ALL registered users who don't have one.
  *
- * Also attempts auth.admin.listUsers() as a secondary source to catch users
- * whose profiles were not yet created by the trigger.
+ * Data sources tried in order (most to least reliable):
+ *   1. auth.admin.listUsers() — requires service-role key with auth admin scope
+ *   2. profiles table — populated by signup trigger (may be empty if trigger didn't run)
  *
  * Safe and idempotent — skips users who already have accounts.
+ * Never overwrites existing account numbers.
  */
 export async function POST(request) {
   try {
@@ -20,99 +21,135 @@ export async function POST(request) {
     const { data: { user: adminUser }, error: authErr } = await supabase.auth.getUser(authHeader);
     if (authErr || !adminUser) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
-    // Get or create institution
+    // ── Step 1: Ensure institution exists ─────────────────────────────────
     let institutionId = null;
     try {
+      // Try to find ANY institution
       const { data: inst } = await supabase
         .from('institutions')
-        .select('id')
+        .select('id, slug')
         .order('created_at', { ascending: true })
         .limit(1)
         .maybeSingle();
+
       if (inst) {
         institutionId = inst.id;
+        console.log('[SORELO] Using institution:', inst.slug, inst.id);
       } else {
-        const { data: newInst } = await supabase
-          .from('institutions')
-          .insert({ name: 'SORELO', slug: 'sorelo', country_code: 'GB', operating_currency: 'GBP', status: 'active' })
-          .select('id').single();
-        institutionId = newInst?.id || null;
+        // Create one
+        const slugOptions = ['sorelo', 'sorelo-bank', 'default'];
+        for (const slug of slugOptions) {
+          const { data: newInst, error: instErr } = await supabase
+            .from('institutions')
+            .insert({ name: 'SORELO', slug, country_code: 'GB', operating_currency: 'GBP', status: 'active' })
+            .select('id').single();
+          if (!instErr && newInst) {
+            institutionId = newInst.id;
+            console.log('[SORELO] Created institution with slug:', slug);
+            break;
+          }
+        }
       }
     } catch (e) {
-      console.warn('[SORELO] institution lookup failed:', e.message);
+      console.warn('[SORELO] Institution setup failed:', e.message);
     }
 
-    // ── Source 1: profiles table (most reliable — no admin scope needed) ──
-    const { data: allProfiles, error: profErr } = await supabase
-      .from('profiles')
-      .select('id, first_name, last_name');
+    // ── Step 2: Get all registered users ──────────────────────────────────
+    const userMap = new Map();
 
-    if (profErr) {
-      console.error('[SORELO] profiles query error:', profErr.message);
-    }
-
-    // ── Source 2: auth.admin.listUsers (requires service-role admin scope) ──
-    let adminUsers = [];
+    // Source A: auth.admin.listUsers (most reliable — has all users)
+    let authUsersCount = 0;
     try {
-      const { data: listData, error: listErr } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-      if (!listErr && listData?.users) {
-        adminUsers = listData.users;
-        console.log('[SORELO] auth.admin.listUsers returned:', adminUsers.length, 'users');
-      } else if (listErr) {
-        console.warn('[SORELO] auth.admin.listUsers failed (service-role key may lack admin scope):', listErr.message);
+      const { data: listData, error: listErr } = await supabase.auth.admin.listUsers({
+        page:    1,
+        perPage: 1000,
+      });
+      if (listErr) {
+        console.warn('[SORELO] auth.admin.listUsers failed:', listErr.message);
+      } else if (listData?.users?.length > 0) {
+        authUsersCount = listData.users.length;
+        console.log('[SORELO] auth.admin.listUsers:', authUsersCount, 'users');
+        listData.users.forEach(u => {
+          userMap.set(u.id, {
+            id:         u.id,
+            email:      u.email || '',
+            first_name: u.user_metadata?.first_name || '',
+            last_name:  u.user_metadata?.last_name  || '',
+          });
+        });
       }
     } catch (e) {
       console.warn('[SORELO] auth.admin.listUsers threw:', e.message);
     }
 
-    // Build unified user list — merge profiles + auth users by ID
-    const userMap = new Map();
+    // Source B: profiles table (supplement — catches anyone auth missed)
+    try {
+      const { data: profs, error: profErr } = await supabase
+        .from('profiles')
+        .select('id, first_name, last_name');
 
-    (allProfiles || []).forEach(p => {
-      userMap.set(p.id, { id: p.id, email: null, first_name: p.first_name, last_name: p.last_name });
-    });
-
-    adminUsers.forEach(u => {
-      const existing = userMap.get(u.id) || {};
-      userMap.set(u.id, {
-        id:         u.id,
-        email:      u.email,
-        first_name: existing.first_name || u.user_metadata?.first_name || '',
-        last_name:  existing.last_name  || u.user_metadata?.last_name  || '',
-      });
-    });
+      if (profErr) {
+        console.warn('[SORELO] profiles query error:', profErr.message);
+      } else {
+        (profs || []).forEach(p => {
+          if (!userMap.has(p.id)) {
+            userMap.set(p.id, {
+              id:         p.id,
+              email:      '',
+              first_name: p.first_name || '',
+              last_name:  p.last_name  || '',
+            });
+          }
+        });
+      }
+    } catch (e) {
+      console.warn('[SORELO] profiles query threw:', e.message);
+    }
 
     const allUsers = Array.from(userMap.values());
-    console.log('[SORELO] provision-all total users found:', allUsers.length);
+    console.log('[SORELO] Total users to process:', allUsers.length);
 
     if (allUsers.length === 0) {
       return NextResponse.json({
         created:  0,
         existing: 0,
         total:    0,
-        message:  'No users found in profiles table or auth.users. Ensure migrations have been run and customers have registered.',
+        message:  'No users found. The service-role key may not have auth admin permissions, or no users have registered yet.',
         diagnosis: {
-          profilesTableRows: (allProfiles || []).length,
-          profilesError:     profErr?.message || null,
-          adminListUsers:    adminUsers.length,
+          authAdminWorked: authUsersCount > 0,
+          authUsersCount,
+          institutionId,
+          tip: 'Ensure SUPABASE_SERVICE_ROLE_KEY is set in Vercel environment variables and has not expired.',
         },
       });
     }
 
-    // Get all existing financial account user_ids
-    const { data: existingAccounts } = await supabase
+    // ── Step 3: Find users without accounts ───────────────────────────────
+    const { data: existingAccounts, error: existErr } = await supabase
       .from('financial_accounts')
       .select('user_id, account_number, id');
 
+    if (existErr) {
+      console.error('[SORELO] Error fetching existing accounts:', existErr.message);
+      return NextResponse.json({ error: 'Failed to fetch existing accounts: ' + existErr.message }, { status: 500 });
+    }
+
     const existingUserIds = new Set((existingAccounts || []).map(a => a.user_id));
-
     const usersWithoutAccounts = allUsers.filter(u => !existingUserIds.has(u.id));
+    const existingCount = allUsers.length - usersWithoutAccounts.length;
 
-    let created  = 0;
-    let existing = allUsers.length - usersWithoutAccounts.length;
-    const errors = [];
+    console.log('[SORELO] Users needing accounts:', usersWithoutAccounts.length);
 
-    // Get highest existing account number for sequential generation
+    if (usersWithoutAccounts.length === 0) {
+      return NextResponse.json({
+        created:  0,
+        existing: existingCount,
+        total:    allUsers.length,
+        message:  'All users already have accounts.',
+      });
+    }
+
+    // ── Step 4: Get highest existing account number ───────────────────────
     const { data: maxRow } = await supabase
       .from('financial_accounts')
       .select('account_number')
@@ -127,6 +164,11 @@ export async function POST(request) {
       const n = parseInt(parts[parts.length - 1], 10);
       if (!isNaN(n)) nextSeq = n + 1;
     }
+
+    // ── Step 5: Provision each user ───────────────────────────────────────
+    let created  = 0;
+    let skipped  = existingCount;
+    const errors = [];
 
     for (const u of usersWithoutAccounts) {
       try {
@@ -153,39 +195,52 @@ export async function POST(request) {
 
         if (accErr) {
           if (accErr.code === '23505') {
-            existing++;
+            // Unique violation — another request created it simultaneously
+            skipped++;
+            nextSeq--; // reuse this sequence number
           } else {
-            console.error('[SORELO] insert error for user', u.id, ':', accErr.message);
-            errors.push(`${u.email || u.id}: ${accErr.message}`);
+            console.error('[SORELO] Account insert failed for user', u.id, ':', accErr.message);
+            errors.push(`${u.email || u.id.slice(0,8)}: ${accErr.message}`);
+            nextSeq--; // reuse this sequence number
           }
           continue;
         }
 
         // Create initial balance
-        await supabase.from('sim_balances').insert({
-          financial_account_id: acc.id,
-          user_id:              u.id,
-          currency_code:        'GBP',
-          balance_minor:        1000000,
-          is_simulation:        true,
-        });
+        const { error: balErr } = await supabase
+          .from('sim_balances')
+          .insert({
+            financial_account_id: acc.id,
+            user_id:              u.id,
+            currency_code:        'GBP',
+            balance_minor:        1000000, // £10,000.00
+            is_simulation:        true,
+          });
+
+        if (balErr && balErr.code !== '23505') {
+          console.warn('[SORELO] Balance insert warning for', u.id, ':', balErr.message);
+        }
 
         created++;
+        console.log('[SORELO] Created account', accountNumber, 'for', u.email || u.id.slice(0,8));
       } catch (e) {
-        errors.push(`${u.email || u.id}: ${e.message}`);
+        console.error('[SORELO] Exception for user', u.id, ':', e.message);
+        errors.push(`${u.email || u.id.slice(0,8)}: ${e.message}`);
       }
     }
 
-    console.log(`[SORELO] provision-all done: created=${created}, existing=${existing}, errors=${errors.length}`);
+    console.log(`[SORELO] provision-all complete: created=${created}, existing=${skipped}, errors=${errors.length}`);
 
     return NextResponse.json({
       created,
-      existing,
-      total:  allUsers.length,
-      errors: errors.length > 0 ? errors : undefined,
+      existing: skipped,
+      total:    allUsers.length,
+      message:  `${created} accounts created, ${skipped} already existed.`,
+      errors:   errors.length > 0 ? errors : undefined,
     });
+
   } catch (err) {
-    console.error('[SORELO] provision-all error:', err.message);
+    console.error('[SORELO] provision-all unhandled error:', err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

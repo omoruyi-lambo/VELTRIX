@@ -98,19 +98,29 @@ export default function AdminAccountsPage() {
         </Link>
       </div>
 
-      {/* Provision all unprovisioned users */}
+      {/* Diagnose + Provision all */}
       <div className="bg-[#DCECF7] border border-[#b8d8ef] rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
         <div className="flex-1">
           <p className="text-sm font-semibold text-[#14283D]">Missing customers from the list?</p>
           <p className="text-xs text-[#52657A] mt-0.5">
-            If registered users are not appearing, they may not have a financial account yet. Click to create accounts for all users who are missing one.
+            If registered users are not appearing, their financial accounts may not have been created yet.
           </p>
           {provAllMsg && <p className={`text-xs font-semibold mt-2 ${provAllMsg.startsWith('Error') ? 'text-red-600' : 'text-green-700'}`}>{provAllMsg}</p>}
         </div>
-        <button onClick={provisionAll} disabled={provisioningAll}
-          className="flex-shrink-0 flex items-center gap-2 bg-[#14283D] hover:bg-[#263B50] disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors">
-          {provisioningAll ? <><i className="fa-solid fa-spinner fa-spin text-xs" /> Working…</> : <><i className="fa-solid fa-users-gear text-xs" /> Provision All Users</>}
-        </button>
+        <div className="flex gap-2 flex-shrink-0 flex-wrap">
+          <button onClick={async () => {
+            const tok = await getToken();
+            const r   = await fetch('/api/admin/accounts/diagnose', { headers: { Authorization: `Bearer ${tok}` } });
+            const d   = await r.json();
+            setProvAllMsg(`Diagnosis: ${d.recommendation || ''} | Profiles: ${d.profiles?.count ?? '?'} | Accounts: ${d.financialAccounts?.count ?? '?'} | Auth users: ${d.authAdmin?.userCount ?? '?'} (${d.authAdmin?.worked ? 'OK' : 'FAILED: ' + d.authAdmin?.error})`);
+          }} className="flex items-center gap-1.5 border border-[#b8d8ef] hover:border-[#3B82A0] text-[#14283D] bg-white font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors">
+            <i className="fa-solid fa-stethoscope text-xs" /> Diagnose
+          </button>
+          <button onClick={provisionAll} disabled={provisioningAll}
+            className="flex items-center gap-2 bg-[#14283D] hover:bg-[#263B50] disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors">
+            {provisioningAll ? <><i className="fa-solid fa-spinner fa-spin text-xs" /> Working…</> : <><i className="fa-solid fa-users-gear text-xs" /> Provision All Users</>}
+          </button>
+        </div>
       </div>
 
       {/* Search */}
