@@ -1,4 +1,4 @@
-import PageHeader from '@/components/dashboard/PageHeader';
+﻿import PageHeader from '@/components/dashboard/PageHeader';
 import ComingSoon from '@/components/dashboard/ComingSoon';
 
 export default function SavingsPage() {
@@ -7,7 +7,7 @@ export default function SavingsPage() {
       <PageHeader
         icon="fa-solid fa-piggy-bank"
         title="Savings"
-        subtitle="Grow your savings with VELTRIX."
+        subtitle="Grow your savings with SORELO."
         breadcrumb={[{ label: 'Savings' }]}
       />
       <div className="bg-white rounded-2xl border border-[#e4e9f0]">

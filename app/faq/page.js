@@ -8,16 +8,16 @@ const FAQ_CATEGORIES = [
   {
     id: 'general', label: 'General', icon: 'fa-solid fa-circle-question',
     items: [
-      { q: 'What is VELTRIX?', a: 'VELTRIX is a premium international digital banking platform that allows you to manage multi-currency accounts, make global transfers, save and invest — all from a single secure application.' },
-      { q: 'Is VELTRIX available in my country?', a: 'VELTRIX supports customers in multiple countries. During registration you will be asked for your country of residence, and account availability will be confirmed based on your location.' },
-      { q: 'How do I open a VELTRIX account?', a: 'Click "Open Account" on our website, complete the registration form with your personal details, verify your email address, and follow the onboarding steps. The process takes just a few minutes.' },
-      { q: 'What currencies does VELTRIX support?', a: 'VELTRIX supports USD, GBP, EUR, CAD and other major currencies. Additional currencies are added regularly.' },
+      { q: 'What is SORELO?', a: 'SORELO is a premium international digital banking platform that allows you to manage multi-currency accounts, make global transfers, save and invest — all from a single secure application.' },
+      { q: 'Is SORELO available in my country?', a: 'SORELO Supports customers in multiple countries. During registration you will be asked for your country of residence, and account availability will be confirmed based on your location.' },
+      { q: 'How do I open a SORELO account?', a: 'Click "Open Account" on our website, complete the registration form with your personal details, verify your email address, and follow the onboarding steps. The process takes just a few minutes.' },
+      { q: 'What currencies does SORELO Support?', a: 'SORELO Supports USD, GBP, EUR, CAD and other major currencies. Additional currencies are added regularly.' },
     ],
   },
   {
     id: 'accounts', label: 'Accounts', icon: 'fa-solid fa-wallet',
     items: [
-      { q: 'Can I hold multiple currencies in one account?', a: 'Yes. VELTRIX is designed around multi-currency banking. You can hold and manage USD, GBP, EUR, CAD and other supported currencies in your account.' },
+      { q: 'Can I hold multiple currencies in one account?', a: 'Yes. SORELO is designed around multi-currency banking. You can hold and manage USD, GBP, EUR, CAD and other supported currencies in your account.' },
       { q: 'How do I view my account balance?', a: 'Once your account is fully set up and activated, your balance will be displayed on your dashboard. Balances are sourced directly from our authorised banking provider.' },
       { q: 'How do I open an additional currency account?', a: 'Contact our support team to request an additional currency account. Our onboarding team will guide you through the process.' },
       { q: 'Is there a minimum balance requirement?', a: 'Minimum balance requirements vary by account type and currency. Full details are provided during the account opening process.' },
@@ -27,25 +27,25 @@ const FAQ_CATEGORIES = [
     id: 'transfers', label: 'Transfers', icon: 'fa-solid fa-arrow-right-arrow-left',
     items: [
       { q: 'When will transfers be available?', a: 'Our transfer service is currently being configured with our authorised banking provider. Existing customers will be notified when transfers become available.' },
-      { q: 'Will I be able to send money internationally?', a: 'Yes. VELTRIX is designed for international money transfers. You will be able to send funds to bank accounts worldwide once the transfer service is live.' },
+      { q: 'Will I be able to send money internationally?', a: 'Yes. SORELO is designed for international money transfers. You will be able to send funds to bank accounts worldwide once the transfer service is live.' },
       { q: 'What fees will apply to transfers?', a: 'Fee schedules will be clearly displayed before you confirm any transfer. We are committed to transparent, competitive pricing.' },
     ],
   },
   {
     id: 'security', label: 'Security', icon: 'fa-solid fa-shield-halved',
     items: [
-      { q: 'How does VELTRIX protect my account?', a: 'We use 256-bit SSL encryption for all data in transit and at rest. Access controls, 24/7 monitoring and secure authentication protect every account.' },
-      { q: 'What should I do if I suspect unauthorised activity?', a: 'Contact our security team immediately at security@veltrix.com. Change your password and do not share your login credentials with anyone.' },
-      { q: 'Does VELTRIX offer two-factor authentication?', a: 'Two-factor authentication is currently in development and will be available soon. You will be notified when it becomes available.' },
-      { q: 'Will VELTRIX ever ask for my password?', a: 'No. VELTRIX will never ask for your full password via email, phone or chat. If you receive such a request, it is fraudulent — report it to us immediately.' },
+      { q: 'How does SORELO protect my account?', a: 'We use 256-bit SSL encryption for all data in transit and at rest. Access controls, 24/7 monitoring and secure authentication protect every account.' },
+      { q: 'What should I do if I suspect unauthorised activity?', a: 'Contact our security team immediately at security@sorelo.com. Change your password and do not share your login credentials with anyone.' },
+      { q: 'Does SORELO offer two-factor authentication?', a: 'Two-factor authentication is currently in development and will be available soon. You will be notified when it becomes available.' },
+      { q: 'Will SORELO ever ask for my password?', a: 'No. SORELO will never ask for your full password via email, phone or chat. If you receive such a request, it is fraudulent — report it to us immediately.' },
     ],
   },
   {
     id: 'investments', label: 'Investments', icon: 'fa-solid fa-chart-line',
     items: [
       { q: 'When will the investment marketplace be available?', a: 'Our investment platform is being configured with authorised investment providers. Customers will be notified when it goes live.' },
-      { q: 'What investment products will VELTRIX offer?', a: 'VELTRIX plans to offer access to global stock markets, share trading, portfolio management and investment planning tools.' },
-      { q: 'Is my investment capital guaranteed?', a: 'No. The value of investments can go down as well as up. VELTRIX does not offer guaranteed returns. Please seek independent financial advice before investing.' },
+      { q: 'What investment products will SORELO offer?', a: 'SORELO plans to offer access to global stock markets, share trading, portfolio management and investment planning tools.' },
+      { q: 'Is my investment capital guaranteed?', a: 'No. The value of investments can go down as well as up. SORELO does not offer guaranteed returns. Please seek independent financial advice before investing.' },
     ],
   },
 ];
@@ -75,7 +75,7 @@ export default function FAQPage() {
             <span className="text-white/70 text-xs font-medium tracking-widest uppercase">Help Centre</span>
           </div>
           <h1 className="text-4xl sm:text-5xl font-bold text-white mb-5">Frequently Asked Questions</h1>
-          <p className="text-white/60 text-lg mb-8">Find answers to common questions about VELTRIX.</p>
+          <p className="text-white/60 text-lg mb-8">Find answers to common questions About SORELO.</p>
           {/* Search */}
           <div className="relative max-w-md mx-auto">
             <i className="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-[#52657A] text-sm pointer-events-none" />

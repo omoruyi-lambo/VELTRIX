@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 import {
   executeInternalSimTransfer,
@@ -107,7 +107,7 @@ export async function POST(request) {
         amountMinor,
         recipientAccountId,
         recipientUserId:     recipientAccount.user_id,
-        recipientName:       recipientName || recipientAccount.account_holder || 'VELTRIX Customer',
+        recipientName:       recipientName || recipientAccount.account_holder || 'SORELO Customer',
         destinationCurrency: destinationCurrency || recipientAccount.currency_code,
         description,
         transferReference,

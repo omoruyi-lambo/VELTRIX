@@ -1,27 +1,22 @@
+/**
+ * SoreloLogo — reusable logo component.
+ * File kept as SORELOLogo.js to avoid updating every import path.
+ */
 import Image from 'next/image';
 import Link from 'next/link';
 
-/**
- * Reusable VELTRIX logo component.
- *
- * Props:
- *   variant  — 'default' (colour on dark) | 'light' (white tinted for dark backgrounds)
- *   height   — rendered height in px (width scales proportionally, aspect ~2.4:1)
- *   href     — link destination, defaults to '/'
- *   className — extra classes on the wrapper
- */
-export default function VeltrixLogo({
-  variant = 'default',
-  height = 48,
-  href = '/',
+export default function SORELOLogo({
+  variant  = 'default',
+  height   = 48,
+  href     = '/',
   className = '',
 }) {
   const width = Math.round(height * 2.4);
 
   const img = (
     <Image
-      src="/veltrix-logo.png"
-      alt="VELTRIX — Banking, made more intelligent."
+      src="/Sorelo-logo.png"
+      alt="SORELO — Banking, made more intelligent."
       width={width}
       height={height}
       priority

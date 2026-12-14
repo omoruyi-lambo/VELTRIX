@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Services — VELTRIX',
-  description: 'Discover all VELTRIX banking services — personal accounts, business banking, investments, transfers and more.',
+  title: 'Services — SORELO',
+  description: 'Discover all SORELO Banking services — personal accounts, business banking, investments, transfers and more.',
 };
 
 const SERVICES = [
@@ -13,7 +13,7 @@ const SERVICES = [
     desc: 'Multi-currency current accounts, debit cards and everyday banking for individuals.',
     href: '/personal-banking',
     status: 'active',
-    features: ['Multi-currency accounts', 'VELTRIX debit card', 'Mobile banking app', 'Real-time notifications'],
+    features: ['Multi-currency accounts', 'SORELO debit card', 'Mobile banking app', 'Real-time notifications'],
   },
   {
     icon: 'fa-solid fa-briefcase',
@@ -34,7 +34,7 @@ const SERVICES = [
   {
     icon: 'fa-solid fa-chart-line',
     title: 'Share Trading',
-    desc: 'Access global stock markets and build your investment portfolio through VELTRIX.',
+    desc: 'Access global stock markets and build your investment portfolio through SORELO.',
     href: '/investments',
     status: 'coming-soon',
     features: ['Global stock markets', 'Real-time trading', 'Portfolio analytics', 'Investment history'],
@@ -76,7 +76,7 @@ export default function ServicesPage() {
             Everything you need in one platform
           </h1>
           <p className="text-white/60 text-lg max-w-2xl mx-auto">
-            From everyday banking to global investments — VELTRIX brings all your financial needs together in one intelligent platform.
+            From everyday banking to global investments — SORELO brings all your financial needs together in one intelligent platform.
           </p>
         </div>
       </section>
@@ -135,7 +135,7 @@ export default function ServicesPage() {
       <section className="bg-[#071D36] py-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl font-bold text-white mb-4">Ready to get started?</h2>
-          <p className="text-white/60 mb-8">Open your account and access all VELTRIX services in one place.</p>
+          <p className="text-white/60 mb-8">Open your account and access all SORELO Services in one place.</p>
           <div className="flex flex-wrap justify-center gap-4">
             <Link
               href="/register"

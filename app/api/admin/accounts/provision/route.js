@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 
 /**
@@ -119,13 +119,13 @@ export async function POST(request) {
     let institutionId = null;
     try {
       const { data: inst } = await supabase
-        .from('institutions').select('id').eq('slug','veltrix').maybeSingle();
+        .from('institutions').select('id').eq('slug','SORELO').maybeSingle();
       if (inst) {
         institutionId = inst.id;
       } else {
         const { data: newInst } = await supabase
           .from('institutions')
-          .insert({ name:'VELTRIX', slug:'veltrix', country_code:'GB', operating_currency:'GBP', status:'active' })
+          .insert({ name:'SORELO', slug:'SORELO', country_code:'GB', operating_currency:'GBP', status:'active' })
           .select('id').single();
         institutionId = newInst?.id || null;
       }
@@ -172,7 +172,7 @@ export async function POST(request) {
 
     return NextResponse.json({ created: true, accountNumber, account });
   } catch (err) {
-    console.error('[VELTRIX] provision error:', err.message);
+    console.error('[SORELO] provision error:', err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

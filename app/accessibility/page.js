@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Accessibility — VELTRIX',
-  description: 'VELTRIX is committed to making digital banking accessible to everyone. Read our accessibility statement.',
+  title: 'Accessibility — SORELO',
+  description: 'SORELO is committed to making digital banking accessible to everyone. Read our accessibility statement.',
 };
 
 const COMMITMENTS = [
@@ -38,7 +38,7 @@ export default function AccessibilityPage() {
           <div className="bg-white rounded-2xl border border-[#e4e9f0] p-7">
             <h2 className="text-lg font-bold text-[#071D36] mb-4">Our Commitment</h2>
             <div className="space-y-3 text-sm text-[#52657A] leading-relaxed">
-              <p>VELTRIX is committed to ensuring that our digital banking platform is accessible to all users, including people with disabilities.</p>
+              <p>SORELO is committed to ensuring that our digital banking platform is accessible to all users, including people with disabilities.</p>
               <p>We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.1 at Level AA, and we continuously work to improve the accessibility of our platform.</p>
               <p>Accessibility is an ongoing process. We welcome feedback from users who encounter accessibility barriers on our platform.</p>
             </div>
@@ -90,8 +90,8 @@ export default function AccessibilityPage() {
               <Link href="/contact" className="inline-flex items-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors">
                 Report an Issue <i className="fa-solid fa-arrow-right text-xs" />
               </Link>
-              <a href="mailto:accessibility@veltrix.com" className="inline-flex items-center gap-2 border border-[#e4e9f0] hover:border-[#2687B4] text-[#52657A] hover:text-[#2687B4] font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors">
-                <i className="fa-solid fa-envelope text-xs" /> accessibility@veltrix.com
+              <a href="mailto:accessibility@sorelo.com" className="inline-flex items-center gap-2 border border-[#e4e9f0] hover:border-[#2687B4] text-[#52657A] hover:text-[#2687B4] font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors">
+                <i className="fa-solid fa-envelope text-xs" /> accessibility@sorelo.com
               </a>
             </div>
           </div>

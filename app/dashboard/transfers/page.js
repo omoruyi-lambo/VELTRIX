@@ -126,7 +126,7 @@ export default function TransfersPage() {
     if (!form.beneficiaryId) return;
     const b = beneficiaries.find(x => x.id === form.beneficiaryId);
     if (!b) return;
-    if (b.recipient_type === 'internal' && b.veltrix_account_id) {
+    if (b.recipient_type === 'internal' && b.SORELO_account_id) {
       setTransferType('internal');
     } else {
       setTransferType('international');
@@ -270,7 +270,7 @@ export default function TransfersPage() {
       <PageHeader
         icon="fa-solid fa-arrow-right-arrow-left"
         title="Send Money"
-        subtitle="Transfer funds to VELTRIX accounts or internationally."
+        subtitle="Transfer funds to SORELO accounts or internationally."
         breadcrumb={[{ label:'Transfers' }]}
       />
 
@@ -281,7 +281,7 @@ export default function TransfersPage() {
           {/* Transfer type tabs */}
           <div className="grid grid-cols-2 gap-3">
             {[
-              { key:'internal',      label:'VELTRIX Transfer', icon:'fa-solid fa-arrow-right-arrow-left' },
+              { key:'internal',      label:'SORELO Transfer', icon:'fa-solid fa-arrow-right-arrow-left' },
               { key:'international', label:'International',     icon:'fa-solid fa-globe' },
             ].map(t => (
               <button key={t.key} type="button" onClick={() => { setTransferType(t.key); setError(''); }}

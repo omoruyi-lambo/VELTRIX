@@ -79,7 +79,7 @@ export default function RegisterInterestPage() {
           </div>
           <h1 className="text-4xl sm:text-5xl font-bold text-white mb-5">Be first to know</h1>
           <p className="text-white/60 text-lg max-w-xl mx-auto leading-relaxed">
-            Several VELTRIX features are coming soon. Register your interest and we will notify you as soon as they become available.
+            Several SORELO features are coming soon. Register your interest and we will notify you as soon as they become available.
           </p>
         </div>
       </section>

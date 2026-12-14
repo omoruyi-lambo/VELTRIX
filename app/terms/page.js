@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Terms & Conditions — VELTRIX',
-  description: 'Read the VELTRIX Terms and Conditions governing the use of our digital banking platform and services.',
+  title: 'Terms & Conditions — SORELO',
+  description: 'Read the SORELO Terms and Conditions governing the use of our digital banking platform and services.',
 };
 
 const SECTIONS = [
@@ -11,7 +11,7 @@ const SECTIONS = [
     id: 'acceptance',
     title: '1. Acceptance of Terms',
     content: [
-      'By accessing or using VELTRIX and its services, you agree to be bound by these Terms and Conditions and all applicable laws and regulations.',
+      'By accessing or using SORELO and its services, you agree to be bound by these Terms and Conditions and all applicable laws and regulations.',
       'If you do not agree with any part of these terms, you must not use our platform or services.',
       'We reserve the right to update these terms at any time. Continued use of the platform following notification of changes constitutes acceptance.',
     ],
@@ -20,10 +20,10 @@ const SECTIONS = [
     id: 'eligibility',
     title: '2. Eligibility',
     content: [
-      'You must be at least 18 years of age to register for a VELTRIX account.',
+      'You must be at least 18 years of age to register for a SORELO account.',
       'You must provide accurate, complete and current information during registration.',
       'You must comply with all applicable laws in your jurisdiction when using our services.',
-      'VELTRIX reserves the right to refuse account opening or close accounts that do not meet eligibility criteria.',
+      'SORELO reserves the right to refuse account opening or close accounts that do not meet eligibility criteria.',
     ],
   },
   {
@@ -31,18 +31,18 @@ const SECTIONS = [
     title: '3. Account Responsibilities',
     content: [
       'You are responsible for maintaining the confidentiality of your login credentials and for all activity that occurs under your account.',
-      'You must notify VELTRIX immediately if you suspect any unauthorised access to your account.',
+      'You must notify SORELO immediately if you suspect any unauthorised access to your account.',
       'You must not share your account with any third party or use another person\'s account.',
-      'You are responsible for ensuring that all information provided to VELTRIX is accurate and up to date.',
+      'You are responsible for ensuring that all information provided to SORELO is accurate and up to date.',
     ],
   },
   {
     id: 'services',
     title: '4. Services',
     content: [
-      'VELTRIX provides digital banking services including account management, payment processing, and investment tools, subject to availability in your jurisdiction.',
+      'SORELO provides digital banking services including account management, payment processing, and investment tools, subject to availability in your jurisdiction.',
       'Some services are subject to separate agreements and eligibility requirements.',
-      'VELTRIX reserves the right to modify, suspend or discontinue any service at any time.',
+      'SORELO reserves the right to modify, suspend or discontinue any service at any time.',
       'Services marked as "coming soon" are under development and not currently operational.',
     ],
   },
@@ -50,8 +50,8 @@ const SECTIONS = [
     id: 'financial-services',
     title: '5. Financial Services',
     content: [
-      'VELTRIX is not a financial advisor. Nothing on our platform constitutes financial, investment, legal or tax advice.',
-      'You are solely responsible for your financial decisions. VELTRIX recommends seeking independent professional advice before making financial decisions.',
+      'SORELO is not a financial advisor. Nothing on our platform constitutes financial, investment, legal or tax advice.',
+      'You are solely responsible for your financial decisions. SORELO recommends seeking independent professional advice before making financial decisions.',
       'Investment products carry risk, including the risk of loss of capital. Past performance is not a reliable indicator of future results.',
       'Actual banking and investment services are provided subject to separate product terms and applicable regulatory requirements.',
     ],
@@ -60,7 +60,7 @@ const SECTIONS = [
     id: 'prohibited-use',
     title: '6. Prohibited Use',
     content: [
-      'You must not use VELTRIX for any unlawful purpose, including money laundering, terrorist financing or fraud.',
+      'You must not use SORELO for any unlawful purpose, including money laundering, terrorist financing or fraud.',
       'You must not attempt to gain unauthorised access to our systems or other users\' accounts.',
       'You must not use our platform in any way that could damage, disable or impair our services.',
       'Violation of these restrictions may result in immediate account termination and referral to law enforcement.',
@@ -70,16 +70,16 @@ const SECTIONS = [
     id: 'limitation',
     title: '7. Limitation of Liability',
     content: [
-      'To the maximum extent permitted by law, VELTRIX shall not be liable for any indirect, incidental or consequential damages arising from your use of our platform.',
-      'VELTRIX\'s total liability for any claim arising from use of our services shall not exceed the fees paid by you in the preceding 12 months.',
+      'To the maximum extent permitted by law, SORELO shall not be liable for any indirect, incidental or consequential damages arising from your use of our platform.',
+      'SORELO\'s total liability for any claim arising from use of our services shall not exceed the fees paid by you in the preceding 12 months.',
     ],
   },
   {
     id: 'termination',
     title: '8. Termination',
     content: [
-      'You may close your VELTRIX account at any time by contacting our support team.',
-      'VELTRIX reserves the right to suspend or terminate your account if you breach these terms or if required by law.',
+      'You may close your SORELO account at any time by contacting our support team.',
+      'SORELO reserves the right to suspend or terminate your account if you breach these terms or if required by law.',
       'Upon termination, your right to use our platform ceases. Certain obligations may survive termination as required by law.',
     ],
   },
@@ -95,7 +95,7 @@ const SECTIONS = [
     id: 'contact',
     title: '10. Contact',
     content: [
-      'For questions about these Terms and Conditions, contact us at legal@veltrix.com.',
+      'For questions about these Terms and Conditions, contact us at legal@sorelo.com.',
     ],
   },
 ];
@@ -134,7 +134,7 @@ export default function TermsPage() {
             </aside>
             <div className="lg:col-span-3 space-y-6">
               <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-sm text-amber-800">
-                Please read these Terms carefully before using VELTRIX. By using our platform, you agree to be bound by these terms.
+                Please read these Terms carefully before using SORELO. By using our platform, you agree to be bound by these terms.
               </div>
               {SECTIONS.map((section) => (
                 <div key={section.id} id={section.id} className="bg-white rounded-2xl border border-[#e4e9f0] p-7">

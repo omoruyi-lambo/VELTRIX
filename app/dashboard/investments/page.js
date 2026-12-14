@@ -7,7 +7,7 @@ export default function InvestmentsPage() {
       <PageHeader
         icon="fa-solid fa-chart-line"
         title="Investment Marketplace"
-        subtitle="Explore investment opportunities available through VELTRIX."
+        subtitle="Explore investment opportunities available through SORELO."
         breadcrumb={[{ label: 'Investments' }]}
       />
 
@@ -16,7 +16,7 @@ export default function InvestmentsPage() {
         <i className="fa-solid fa-triangle-exclamation mt-0.5 flex-shrink-0" />
         <span>
           <strong>Investment risk notice:</strong> The value of investments can go down as well as up.
-          Past performance is not a reliable indicator of future results. VELTRIX does not provide
+          Past performance is not a reliable indicator of future results. SORELO does not provide
           financial advice. Please seek independent professional advice before investing.
         </span>
       </div>

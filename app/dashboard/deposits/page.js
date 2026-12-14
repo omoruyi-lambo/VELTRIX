@@ -1,4 +1,4 @@
-import PageHeader from '@/components/dashboard/PageHeader';
+﻿import PageHeader from '@/components/dashboard/PageHeader';
 import ComingSoon from '@/components/dashboard/ComingSoon';
 
 export default function DepositsPage() {
@@ -7,7 +7,7 @@ export default function DepositsPage() {
       <PageHeader
         icon="fa-solid fa-arrow-down-to-line"
         title="Deposit Funds"
-        subtitle="Add funds to your VELTRIX accounts."
+        subtitle="Add funds to your SORELO accounts."
         breadcrumb={[{ label: 'Deposits' }]}
       />
       <div className="bg-white rounded-2xl border border-[#e4e9f0]">

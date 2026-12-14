@@ -2,12 +2,12 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Company — VELTRIX',
-  description: 'Learn about VELTRIX as a company — our structure, leadership philosophy, and commitment to responsible, international digital banking.',
+  title: 'Company — SORELO',
+  description: 'Learn About SORELO as a company — our structure, leadership philosophy, and commitment to responsible, international digital banking.',
 };
 
 const PILLARS = [
-  { icon: 'fa-solid fa-building-columns', title: 'Licensed & Regulated',     desc: 'VELTRIX operates within applicable regulatory frameworks and maintains compliance as a core business priority.' },
+  { icon: 'fa-solid fa-building-columns', title: 'Licensed & Regulated',     desc: 'SORELO operates within applicable regulatory frameworks and maintains compliance as a core business priority.' },
   { icon: 'fa-solid fa-users',            title: 'Customer Focused',          desc: 'Our entire operation is structured around delivering a premium, secure banking experience to every customer.' },
   { icon: 'fa-solid fa-earth-europe',     title: 'International Reach',       desc: 'We serve customers across multiple jurisdictions with multi-currency accounts and global transfer capabilities.' },
   { icon: 'fa-solid fa-shield-halved',    title: 'Security Infrastructure',   desc: 'Bank-grade encryption, 24/7 monitoring and strict access controls protect every customer account.' },
@@ -30,7 +30,7 @@ export default function CompanyPage() {
             A new kind of banking company
           </h1>
           <p className="text-white/60 text-lg leading-relaxed max-w-2xl mx-auto">
-            VELTRIX was built with a single purpose — to make international banking intelligent, transparent and genuinely useful for real people.
+            SORELO was built with a single purpose — to make international banking intelligent, transparent and genuinely useful for real people.
           </p>
         </div>
       </section>
@@ -43,7 +43,7 @@ export default function CompanyPage() {
               <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Who We Are</p>
               <h2 className="text-3xl font-bold text-[#071D36] mb-5 leading-tight">Built for the modern global citizen</h2>
               <div className="space-y-4 text-[#52657A] leading-relaxed text-sm">
-                <p>VELTRIX is a technology-led international banking platform designed to give individuals and businesses a smarter way to manage their finances across borders.</p>
+                <p>SORELO is a technology-led international banking platform designed to give individuals and businesses a smarter way to manage their finances across borders.</p>
                 <p>We provide multi-currency accounts, international money transfers, savings products and investment tools — all from a single, secure digital platform.</p>
                 <p>Our platform is built on modern infrastructure with security, compliance and customer experience at its foundation.</p>
               </div>
@@ -79,7 +79,7 @@ export default function CompanyPage() {
               </div>
             </div>
             <div className="space-y-3 text-sm text-[#52657A] leading-relaxed">
-              <p>VELTRIX is committed to operating within all applicable legal and regulatory frameworks in every jurisdiction where it provides services.</p>
+              <p>SORELO is committed to operating within all applicable legal and regulatory frameworks in every jurisdiction where it provides services.</p>
               <p>We maintain robust internal compliance programmes, conduct regular audits and work closely with legal and regulatory advisors to ensure our products meet current standards.</p>
               <p>Specific licensing and regulatory details applicable to your jurisdiction will be disclosed during the account opening process.</p>
             </div>
@@ -90,7 +90,7 @@ export default function CompanyPage() {
       {/* CTA */}
       <section className="bg-[#071D36] py-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-3xl font-bold text-white mb-4">Join the VELTRIX platform</h2>
+          <h2 className="text-3xl font-bold text-white mb-4">Join the SORELO platform</h2>
           <p className="text-white/60 mb-8">Open your account today and experience smarter international banking.</p>
           <div className="flex flex-wrap justify-center gap-4">
             <Link href="/register" className="inline-flex items-center gap-2 bg-[#2687B4] hover:bg-[#1f6fa0] text-white font-semibold px-7 py-3.5 rounded-full transition-colors">

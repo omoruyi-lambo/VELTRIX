@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Business Banking — VELTRIX',
-  description: 'VELTRIX business banking for companies of all sizes. Multi-currency accounts, bulk payments, team access and merchant services.',
+  title: 'Business Banking — SORELO',
+  description: 'SORELO Business banking for companies of all sizes. Multi-currency accounts, bulk payments, team access and merchant services.',
 };
 
 const FEATURES = [
@@ -12,7 +12,7 @@ const FEATURES = [
   { icon: 'fa-solid fa-list-check',            title: 'Bulk Payments',          desc: 'Pay suppliers, contractors and employees in bulk.' },
   { icon: 'fa-solid fa-store',                 title: 'Merchant Services',      desc: 'Accept payments from customers worldwide.' },
   { icon: 'fa-solid fa-chart-pie',             title: 'Cash Flow Tools',        desc: 'Monitor income and expenses with built-in reporting.' },
-  { icon: 'fa-solid fa-code',                  title: 'API Access',             desc: 'Integrate VELTRIX into your systems with our developer API.' },
+  { icon: 'fa-solid fa-code',                  title: 'API Access',             desc: 'Integrate SORELO into your systems with our developer API.' },
   { icon: 'fa-solid fa-globe',                 title: 'International Payments', desc: 'Send and receive payments globally with competitive FX rates.' },
   { icon: 'fa-solid fa-headset',               title: 'Dedicated Support',      desc: 'A dedicated account manager for your business.' },
 ];
@@ -94,7 +94,7 @@ export default function BusinessBankingPage() {
       <section className="bg-[#071D36] py-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl font-bold text-white mb-4">Get notified when we launch</h2>
-          <p className="text-white/60 mb-8">Be among the first businesses to access VELTRIX business banking when it goes live.</p>
+          <p className="text-white/60 mb-8">Be among the first businesses to access SORELO Business banking when it goes live.</p>
           <Link href="/contact" className="inline-flex items-center gap-2 bg-[#2687B4] hover:bg-[#1f6fa0] text-white font-semibold px-8 py-4 rounded-full transition-colors text-base">
             Register Your Interest <i className="fa-solid fa-arrow-right text-sm" />
           </Link>

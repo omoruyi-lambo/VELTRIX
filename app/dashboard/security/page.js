@@ -189,7 +189,7 @@ export default function SecurityPage() {
           {[
             'Use a unique password that you do not use on any other website.',
             'Never share your login credentials or one-time passwords with anyone.',
-            'VELTRIX will never ask for your full password via email or phone.',
+            'SORELO will never ask for your full password via email or phone.',
             'Log out of your account when using shared or public devices.',
           ].map((tip, i) => (
             <li key={i} className="flex items-start gap-3 text-sm text-[#52657A]">

@@ -49,7 +49,7 @@ export default function Footer() {
           <div className="sm:col-span-2 lg:col-span-2">
             <VeltrixLogo variant="light" height={52} href="/" className="mb-4" />
             <p className="text-white/50 text-sm leading-relaxed mb-6 max-w-xs">
-              VELTRIX is a premium international digital banking platform built for the modern world — secure, fast and always with you.
+              SORELO is a premium international digital banking platform built for the modern world — secure, fast and always with you.
             </p>
             <div className="flex items-center gap-2.5">
               {socialLinks.map((s) => (
@@ -93,7 +93,7 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-white/40 text-xs text-center sm:text-left">
-            &copy; {currentYear} VELTRIX. All rights reserved.
+            &copy; {currentYear} SORELO. All rights reserved.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
             {[

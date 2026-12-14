@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Share Trading — VELTRIX',
-  description: 'Buy and sell shares on global stock markets through VELTRIX. Access equities, track your portfolio and manage investments in one platform.',
+  title: 'Share Trading — SORELO',
+  description: 'Buy and sell shares on global stock markets through SORELO. Access equities, track your portfolio and manage investments in one platform.',
 };
 
 const FEATURES = [
@@ -40,8 +40,8 @@ const FEATURES = [
 ];
 
 const HOW_IT_WORKS = [
-  { step: '01', title: 'Open your account',    desc: 'Register with VELTRIX and complete identity verification.' },
-  { step: '02', title: 'Fund your account',    desc: 'Deposit funds into your VELTRIX account to use for investments.' },
+  { step: '01', title: 'Open your account',    desc: 'Register with SORELO and complete identity verification.' },
+  { step: '02', title: 'Fund your account',    desc: 'Deposit funds into your SORELO account to use for investments.' },
   { step: '03', title: 'Browse the market',    desc: 'Explore available shares across global exchanges.' },
   { step: '04', title: 'Place your order',     desc: 'Buy shares at market price or set a limit order.' },
   { step: '05', title: 'Track performance',    desc: 'Monitor your portfolio and manage positions from your dashboard.' },
@@ -68,13 +68,13 @@ export default function ShareTradingPage() {
                 Trade shares on global markets
               </h1>
               <p className="text-white/60 text-lg leading-relaxed mb-5">
-                Buy and sell equities across global stock exchanges directly through your VELTRIX account — with real-time prices and a full portfolio view.
+                Buy and sell equities across global stock exchanges directly through your SORELO account — with real-time prices and a full portfolio view.
               </p>
 
               {/* Risk notice */}
               <div className="bg-amber-500/15 border border-amber-500/30 rounded-xl px-4 py-3 mb-8">
                 <p className="text-amber-200 text-xs leading-relaxed">
-                  <strong>Investment Risk:</strong> Share values can go down as well as up. You may get back less than you invest. VELTRIX does not provide financial advice. Seek independent advice before investing.
+                  <strong>Investment Risk:</strong> Share values can go down as well as up. You may get back less than you invest. SORELO does not provide financial advice. Seek independent advice before investing.
                 </p>
               </div>
 
@@ -157,7 +157,7 @@ export default function ShareTradingPage() {
             <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Platform Features</p>
             <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">Everything you need to trade</h2>
             <p className="text-[#52657A] max-w-xl mx-auto">
-              VELTRIX share trading gives you the tools to invest in global markets with confidence.
+              SORELO share trading gives you the tools to invest in global markets with confidence.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -179,7 +179,7 @@ export default function ShareTradingPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-14">
             <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Getting Started</p>
-            <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">How share trading works on VELTRIX</h2>
+            <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">How share trading works on SORELO</h2>
           </div>
           <div className="relative">
             <div className="absolute left-6 top-0 bottom-0 w-px bg-[#e4e9f0] hidden sm:block" aria-hidden="true" />
@@ -206,8 +206,8 @@ export default function ShareTradingPage() {
           <div className="bg-white border border-[#e4e9f0] rounded-2xl p-6 text-xs text-[#52657A] leading-relaxed space-y-2">
             <p className="font-semibold text-[#071D36]">Important Legal Information</p>
             <p>Share trading involves risk. The value of shares can go down as well as up, and you may lose all or part of your invested capital. Past performance is not indicative of future results.</p>
-            <p>VELTRIX does not provide investment advice. All investment decisions are made solely by the customer. We recommend seeking independent, authorised financial advice before making any investment.</p>
-            <p>Share trading services will only be available once VELTRIX has integrated with regulated, authorised investment infrastructure. Services are not currently operational.</p>
+            <p>SORELO does not provide investment advice. All investment decisions are made solely by the customer. We recommend seeking independent, authorised financial advice before making any investment.</p>
+            <p>Share trading services will only be available once SORELO has integrated with regulated, authorised investment infrastructure. Services are not currently operational.</p>
           </div>
         </div>
       </section>
@@ -216,7 +216,7 @@ export default function ShareTradingPage() {
       <section className="bg-[#071D36] py-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl font-bold text-white mb-4">Be ready when trading launches</h2>
-          <p className="text-white/60 mb-8">Open your VELTRIX account now so you are set up and verified when share trading goes live.</p>
+          <p className="text-white/60 mb-8">Open your SORELO account now so you are set up and verified when share trading goes live.</p>
           <div className="flex flex-wrap justify-center gap-4">
             <Link href="/register" className="inline-flex items-center gap-2 bg-[#2687B4] hover:bg-[#1f6fa0] text-white font-semibold px-7 py-3.5 rounded-full transition-colors">
               Open an Account <i className="fa-solid fa-arrow-right text-sm" />

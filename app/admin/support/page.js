@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
@@ -235,7 +235,7 @@ export default function AgentSupportPage() {
     await supabase.from('support_messages').insert({
       conversation_id: selected.id,
       sender_type:     'system',
-      content:         'This conversation has been marked as resolved. Thank you for contacting VELTRIX Support.',
+      content:         'This conversation has been marked as resolved. Thank you for contacting SORELO Support.',
       metadata:        { type: 'resolved' },
     });
     setSelected(prev => ({ ...prev, status: 'resolved' }));

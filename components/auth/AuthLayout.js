@@ -1,4 +1,4 @@
-import Link from 'next/link';
+﻿import Link from 'next/link';
 import Image from 'next/image';
 
 const LEFT_FEATURES = [
@@ -63,8 +63,8 @@ export default function AuthLayout({ children, title, subtitle, maxWidth = 'max-
           <Link href="/" className="inline-flex items-center gap-3 mb-auto">
             <div className="relative w-[140px] h-[52px]">
               <Image
-                src="/veltrix-logo.png"
-                alt="VELTRIX"
+                src="/Sorelo-logo.png"
+                alt="SORELO"
                 fill
                 className="object-contain object-left brightness-0 invert"
                 priority
@@ -128,8 +128,8 @@ export default function AuthLayout({ children, title, subtitle, maxWidth = 'max-
         <div className="lg:hidden bg-[#071D36] px-5 py-4 flex items-center justify-between">
           <Link href="/" className="relative w-[120px] h-[40px]">
             <Image
-              src="/veltrix-logo.png"
-              alt="VELTRIX"
+              src="/Sorelo-logo.png"
+              alt="SORELO"
               fill
               className="object-contain object-left brightness-0 invert"
               priority
@@ -183,7 +183,7 @@ export default function AuthLayout({ children, title, subtitle, maxWidth = 'max-
         {/* Footer */}
         <div className="border-t border-[#e4e9f0] px-6 py-4 bg-white/60">
           <p className="text-xs text-[#a0aab4] text-center">
-            &copy; 2026 VELTRIX · All rights reserved ·{' '}
+            &copy; 2026 SORELO · All rights reserved ·{' '}
             <Link href="#" className="hover:text-[#52657A] transition-colors underline">Privacy</Link>
             {' · '}
             <Link href="#" className="hover:text-[#52657A] transition-colors underline">Terms</Link>

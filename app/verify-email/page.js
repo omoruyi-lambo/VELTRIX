@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
@@ -75,7 +75,7 @@ export default function VerifyEmailPage() {
           <div>
             <p className="font-bold text-[#071D36] text-xl mb-2">You&apos;re all set!</p>
             <p className="text-[#52657A] text-sm leading-relaxed">
-              Your VELTRIX account is active and ready to use.
+              Your SORELO account is active and ready to use.
             </p>
           </div>
 
@@ -138,7 +138,7 @@ export default function VerifyEmailPage() {
         <div className="bg-[#F0F3F8] rounded-xl p-4 space-y-3">
           <p className="text-xs font-semibold text-[#52657A] uppercase tracking-wider">What to do:</p>
           {[
-            'Open the email from VELTRIX.',
+            'Open the email from SORELO.',
             'Click the "Confirm email address" button.',
             "If you don't see it, check your spam folder.",
             'The link expires in 24 hours.',

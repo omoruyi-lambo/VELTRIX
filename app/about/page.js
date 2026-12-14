@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'About VELTRIX — Banking, made more intelligent.',
-  description: 'Learn about VELTRIX, our mission to make international digital banking smarter, safer and more accessible for everyone.',
+  title: 'About SORELO — Banking, made more intelligent.',
+  description: 'Learn About SORELO, our mission to make international digital banking smarter, safer and more accessible for everyone.',
 };
 
 const VALUES = [
@@ -16,7 +16,7 @@ const VALUES = [
 ];
 
 const MILESTONES = [
-  { year: '2020', label: 'VELTRIX founded with a mission to rethink digital banking.' },
+  { year: '2020', label: 'SORELO founded with a mission to rethink digital banking.' },
   { year: '2021', label: 'Product development and regulatory preparation phase begins.' },
   { year: '2022', label: 'Core platform built — multi-currency accounts and investment infrastructure.' },
   { year: '2023', label: 'Private beta launched for early access customers.' },
@@ -35,13 +35,13 @@ export default function AboutPage() {
         <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="inline-flex items-center gap-2 bg-white/10 border border-white/15 rounded-full px-4 py-1.5 mb-6">
             <i className="fa-solid fa-building-columns text-[#2687B4] text-xs" />
-            <span className="text-white/70 text-xs font-medium tracking-widest uppercase">About VELTRIX</span>
+            <span className="text-white/70 text-xs font-medium tracking-widest uppercase">About SORELO</span>
           </div>
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-white leading-tight mb-6">
             Banking, made more<br className="hidden sm:block" /> intelligent.
           </h1>
           <p className="text-white/60 text-lg leading-relaxed max-w-2xl mx-auto mb-10">
-            VELTRIX is an international digital banking platform designed to make managing money, growing wealth and investing simpler, safer and smarter for everyone.
+            SORELO is an international digital banking platform designed to make managing money, growing wealth and investing simpler, safer and smarter for everyone.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <Link href="/register" className="inline-flex items-center gap-2 bg-[#2687B4] hover:bg-[#1f6fa0] text-white font-semibold px-6 py-3 rounded-full transition-colors">
@@ -64,7 +64,7 @@ export default function AboutPage() {
                 Making global banking accessible to everyone
               </h2>
               <p className="text-[#52657A] leading-relaxed mb-5">
-                We believe everyone deserves access to world-class banking — regardless of where they live or how much they earn. VELTRIX was built to remove the complexity from international finance.
+                We believe everyone deserves access to world-class banking — regardless of where they live or how much they earn. SORELO was built to remove the complexity from international finance.
               </p>
               <p className="text-[#52657A] leading-relaxed mb-7">
                 From multi-currency accounts to global transfers and investment tools, our platform is designed around the needs of modern, internationally-minded customers.
@@ -101,7 +101,7 @@ export default function AboutPage() {
           <div className="text-center mb-14">
             <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">What We Stand For</p>
             <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">Our Core Values</h2>
-            <p className="text-[#52657A] max-w-xl mx-auto">These principles guide every product decision and every customer interaction at VELTRIX.</p>
+            <p className="text-[#52657A] max-w-xl mx-auto">These principles guide every product decision and every customer interaction at SORELO.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {VALUES.map((v) => (
@@ -147,7 +147,7 @@ export default function AboutPage() {
       <section className="bg-[#071D36] py-20">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">Ready to get started?</h2>
-          <p className="text-white/60 mb-8 leading-relaxed">Open your VELTRIX account today and experience banking built for the modern world.</p>
+          <p className="text-white/60 mb-8 leading-relaxed">Open your SORELO account today and experience banking built for the modern world.</p>
           <div className="flex flex-wrap justify-center gap-4">
             <Link href="/register" className="inline-flex items-center gap-2 bg-[#2687B4] hover:bg-[#1f6fa0] text-white font-semibold px-7 py-3.5 rounded-full transition-colors">
               Open an Account <i className="fa-solid fa-arrow-right text-sm" />

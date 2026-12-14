@@ -3,8 +3,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
-const DEFAULT_FALLBACK = 'Our AI assistant is currently unavailable. Please email support@veltrix.com or click "Human Agent" for immediate help.';
-const DEFAULT_INSTRUCTIONS = 'Answer questions about VELTRIX services professionally. Escalate fraud, security or complex account issues to a human agent.';
+const DEFAULT_FALLBACK = 'Our AI assistant is currently unavailable. Please email support@sorelo.com or click "Human Agent" for immediate help.';
+const DEFAULT_INSTRUCTIONS = 'Answer questions about SORELO Services professionally. Escalate fraud, security or complex account issues to a human agent.';
 
 export default function AdminAIPage() {
   const [stats,          setStats]          = useState(null);
@@ -75,7 +75,7 @@ export default function AdminAIPage() {
     setSaving(true);
     // Settings are saved to localStorage for now
     // In production these would be persisted to a Supabase admin_settings table
-    localStorage.setItem('veltrix_ai_settings', JSON.stringify(settings));
+    localStorage.setItem('SORELO_ai_settings', JSON.stringify(settings));
     await new Promise(r => setTimeout(r, 600));
     setSaving(false);
     setSaved(true);

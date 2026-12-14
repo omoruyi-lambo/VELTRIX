@@ -136,7 +136,7 @@ export default function DashboardPage() {
             <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">
               {getGreeting()}, {firstName}
             </h1>
-            <p className="text-white/50 text-sm">Welcome to your VELTRIX dashboard.</p>
+            <p className="text-white/50 text-sm">Welcome to your SORELO dashboard.</p>
           </div>
           <Link
             href="/dashboard/profile"
@@ -180,7 +180,7 @@ export default function DashboardPage() {
             <EmptyState
               icon="fa-solid fa-wallet"
               title="No accounts yet"
-              description="Your accounts will appear here once your VELTRIX account has been fully set up."
+              description="Your accounts will appear here once your SORELO account has been fully set up."
             />
           </div>
         ) : (
@@ -308,7 +308,7 @@ export default function DashboardPage() {
           aria-hidden="true"
         />
         <div className="relative z-10 flex-1">
-          <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-2">VELTRIX Investments</p>
+          <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-2">SORELO Investments</p>
           <h3 className="text-xl font-bold text-white mb-2">Grow Your Wealth with Confidence</h3>
           <p className="text-white/50 text-sm leading-relaxed max-w-md">
             Access global investment opportunities, buy shares and track your portfolio — all in one place.

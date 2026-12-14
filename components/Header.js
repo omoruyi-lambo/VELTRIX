@@ -46,7 +46,7 @@ const navLinks = [
     label: 'About',
     href: '/about',
     children: [
-      { label: 'About VELTRIX', href: '/about' },
+      { label: 'About SORELO', href: '/about' },
       { label: 'Company',       href: '/company' },
       { label: 'Careers',       href: '/careers' },
     ],

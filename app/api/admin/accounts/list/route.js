@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 
 /**
@@ -25,7 +25,7 @@ export async function GET(request) {
       .limit(500);
 
     if (accErr) {
-      console.error('[VELTRIX] accounts query error:', accErr.message);
+      console.error('[SORELO] accounts query error:', accErr.message);
       return NextResponse.json({ error: accErr.message }, { status: 500 });
     }
 
@@ -78,7 +78,7 @@ export async function GET(request) {
 
     return NextResponse.json({ accounts: filtered, total: filtered.length });
   } catch (err) {
-    console.error('[VELTRIX] accounts/list error:', err.message);
+    console.error('[SORELO] accounts/list error:', err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

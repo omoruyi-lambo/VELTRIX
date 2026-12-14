@@ -93,7 +93,7 @@ export default function ResetPasswordPage() {
   return (
     <AuthLayout
       title="Set new password"
-      subtitle="Choose a strong password for your VELTRIX account."
+      subtitle="Choose a strong password for your SORELO account."
     >
       {/* Notification */}
       {notification && (
@@ -147,7 +147,7 @@ export default function ResetPasswordPage() {
           <div className="bg-[#F0F3F8] rounded-xl p-4 text-xs text-[#52657A] space-y-1.5">
             <p className="font-semibold text-[#071D36]">Password security tips</p>
             <p>Use a unique password you do not use on any other website.</p>
-            <p>VELTRIX will never ask for your password via email or phone.</p>
+            <p>SORELO will never ask for your password via email or phone.</p>
           </div>
 
           <button

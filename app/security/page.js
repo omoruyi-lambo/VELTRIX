@@ -2,12 +2,12 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Security — VELTRIX',
-  description: 'How VELTRIX protects your money and data with bank-level security, encryption and 24/7 fraud monitoring.',
+  title: 'Security — SORELO',
+  description: 'How SORELO protects your money and data with bank-level security, encryption and 24/7 fraud monitoring.',
 };
 
 const SECURITY_FEATURES = [
-  { icon: 'fa-solid fa-lock',            title: '256-bit SSL Encryption',       desc: 'All data transmitted between your device and VELTRIX is protected with industry-standard 256-bit encryption.' },
+  { icon: 'fa-solid fa-lock',            title: '256-bit SSL Encryption',       desc: 'All data transmitted between your device and SORELO is protected with industry-standard 256-bit encryption.' },
   { icon: 'fa-solid fa-eye-slash',       title: 'Data Privacy',                 desc: 'Your personal data is never sold or shared with third parties without your explicit consent.' },
   { icon: 'fa-solid fa-shield-halved',   title: '24/7 Fraud Monitoring',        desc: 'Our systems continuously monitor for suspicious activity and will alert you immediately if anything unusual is detected.' },
   { icon: 'fa-solid fa-mobile-screen',   title: 'Two-Factor Authentication',    desc: 'An additional layer of security requiring verification from your registered device before access is granted.' },
@@ -18,7 +18,7 @@ const SECURITY_FEATURES = [
 const TIPS = [
   'Use a unique, strong password that you do not use on any other website.',
   'Never share your login credentials, PIN or one-time passwords with anyone.',
-  'VELTRIX will never ask for your full password via email, phone or chat.',
+  'SORELO will never ask for your full password via email, phone or chat.',
   'Always log out when using shared or public devices.',
   'Check your account activity regularly and report anything unusual immediately.',
   'Keep your contact details up to date so we can reach you quickly if needed.',
@@ -39,7 +39,7 @@ export default function SecurityPage() {
           </div>
           <h1 className="text-4xl sm:text-5xl font-bold text-white mb-5">Your security is our priority</h1>
           <p className="text-white/60 text-lg max-w-2xl mx-auto">
-            VELTRIX is built from the ground up with security at its core. Every layer of our platform is designed to protect your money and your data.
+            SORELO is built from the ground up with security at its core. Every layer of our platform is designed to protect your money and your data.
           </p>
         </div>
       </section>
@@ -104,8 +104,8 @@ export default function SecurityPage() {
             <div className="flex-1">
               <p className="font-bold text-red-800 mb-1">Suspect your account has been compromised?</p>
               <p className="text-red-700 text-sm leading-relaxed">
-                If you believe your VELTRIX account has been accessed without your permission, contact our security team immediately at{' '}
-                <a href="mailto:security@veltrix.com" className="font-semibold underline">security@veltrix.com</a>.
+                If you believe your SORELO account has been accessed without your permission, contact our security team immediately at{' '}
+                <a href="mailto:security@sorelo.com" className="font-semibold underline">security@sorelo.com</a>.
               </p>
             </div>
           </div>

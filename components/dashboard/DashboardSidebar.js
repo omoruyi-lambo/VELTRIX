@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -93,8 +93,8 @@ export default function DashboardSidebar({ user, profile, onClose }) {
       <div className="flex items-center justify-between px-5 h-16 border-b border-white/8 flex-shrink-0">
         <Link href="/" className="relative w-[130px] h-[40px]">
           <Image
-            src="/veltrix-logo.png"
-            alt="VELTRIX"
+            src="/Sorelo-logo.png"
+            alt="SORELO"
             fill
             className="object-contain object-left brightness-0 invert"
             priority

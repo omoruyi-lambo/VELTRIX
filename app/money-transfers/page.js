@@ -1,9 +1,9 @@
-import Link from 'next/link';
+﻿import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Money Transfers — VELTRIX',
-  description: 'Send and receive money internationally with VELTRIX. Fast, secure global transfers in multiple currencies.',
+  title: 'Money Transfers — SORELO',
+  description: 'Send and receive money internationally with SORELO. Fast, secure global transfers in multiple currencies.',
 };
 
 const FEATURES = [
@@ -160,7 +160,7 @@ export default function MoneyTransfersPage() {
       <section className="py-20 bg-[#F0F3F8]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-14">
-            <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Why VELTRIX Transfers</p>
+            <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Why SORELO Transfers</p>
             <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">Built for international money movement</h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">

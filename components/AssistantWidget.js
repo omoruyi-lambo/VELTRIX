@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import Image from 'next/image';
@@ -41,7 +41,7 @@ export default function AssistantWidget() {
       setMessages([{
         id:          'welcome',
         from:        'bot',
-        text:        'Hello! I\'m the VELTRIX Assistant. How can I help you today?',
+        text:        'Hello! I\'m the SORELO Assistant. How can I help you today?',
         created_at:  new Date().toISOString(),
       }]);
     }
@@ -135,7 +135,7 @@ export default function AssistantWidget() {
         <button
           onClick={handleOpen}
           className="fixed bottom-6 right-6 z-50 w-14 h-14 bg-[#071D36] rounded-full shadow-2xl flex items-center justify-center hover:bg-[#102B48] transition-colors group"
-          aria-label="Open VELTRIX Assistant"
+          aria-label="Open SORELO Assistant"
         >
           <i className="fa-solid fa-comments text-white text-xl group-hover:scale-110 transition-transform" />
           <span className="absolute -top-1 -right-1 w-4 h-4 bg-green-400 rounded-full border-2 border-white" aria-hidden="true" />
@@ -152,15 +152,15 @@ export default function AssistantWidget() {
           `}
           style={{ border: '1px solid rgba(7,29,54,0.15)' }}
           role="dialog"
-          aria-label="VELTRIX Assistant"
+          aria-label="SORELO Assistant"
         >
           {/* Header */}
           <div className="bg-[#071D36] px-4 py-3 flex items-center gap-3 flex-shrink-0">
             <div className="w-8 h-8 flex-shrink-0 relative">
-              <Image src="/veltrix-logo.png" alt="VELTRIX" width={32} height={32} className="object-contain brightness-0 invert" />
+              <Image src="/Sorelo-logo.png" alt="SORELO" width={32} height={32} className="object-contain brightness-0 invert" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-white font-semibold text-sm leading-tight">VELTRIX Assistant</p>
+              <p className="text-white font-semibold text-sm leading-tight">SORELO Assistant</p>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
                 <span className="text-green-400 text-xs font-medium">AI · Online</span>
@@ -188,7 +188,7 @@ export default function AssistantWidget() {
                   <div key={msg.id} className={`flex gap-2 ${msg.from === 'user' ? 'justify-end' : 'justify-start'}`}>
                     {msg.from === 'bot' && (
                       <div className="w-7 h-7 bg-[#071D36] rounded-full flex items-center justify-center flex-shrink-0 mt-auto overflow-hidden">
-                        <Image src="/veltrix-logo.png" alt="" width={18} height={18} className="object-contain brightness-0 invert" />
+                        <Image src="/Sorelo-logo.png" alt="" width={18} height={18} className="object-contain brightness-0 invert" />
                       </div>
                     )}
                     <div className={`max-w-[80%] flex flex-col gap-0.5 ${msg.from === 'user' ? 'items-end' : 'items-start'}`}>
@@ -210,7 +210,7 @@ export default function AssistantWidget() {
                 {isTyping && (
                   <div className="flex gap-2 justify-start">
                     <div className="w-7 h-7 bg-[#071D36] rounded-full flex items-center justify-center flex-shrink-0 overflow-hidden">
-                      <Image src="/veltrix-logo.png" alt="" width={18} height={18} className="object-contain brightness-0 invert" />
+                      <Image src="/Sorelo-logo.png" alt="" width={18} height={18} className="object-contain brightness-0 invert" />
                     </div>
                     <div className="bg-white border border-[#e4e9f0] rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm">
                       <div className="flex items-center gap-1">
@@ -254,7 +254,7 @@ export default function AssistantWidget() {
                   value={input}
                   onChange={e => { setInput(e.target.value); setError(''); }}
                   onKeyDown={handleKeyDown}
-                  placeholder="Ask the VELTRIX assistant…"
+                  placeholder="Ask the SORELO Assistant…"
                   disabled={loading}
                   className="flex-1 bg-[#F0F3F8] text-[#071D36] placeholder-[#a0aab4] text-sm px-3.5 py-2.5 rounded-xl outline-none border border-transparent focus:border-[#2687B4] transition-colors disabled:opacity-50"
                   aria-label="Message"

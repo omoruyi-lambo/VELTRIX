@@ -1,4 +1,4 @@
-import PageHeader from '@/components/dashboard/PageHeader';
+﻿import PageHeader from '@/components/dashboard/PageHeader';
 import ComingSoon from '@/components/dashboard/ComingSoon';
 
 export default function WithdrawalsPage() {
@@ -7,7 +7,7 @@ export default function WithdrawalsPage() {
       <PageHeader
         icon="fa-solid fa-arrow-up-from-line"
         title="Withdraw Funds"
-        subtitle="Withdraw funds from your VELTRIX accounts."
+        subtitle="Withdraw funds from your SORELO accounts."
         breadcrumb={[{ label: 'Withdrawals' }]}
       />
       <div className="bg-white rounded-2xl border border-[#e4e9f0]">

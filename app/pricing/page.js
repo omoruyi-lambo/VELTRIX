@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Pricing — VELTRIX',
-  description: 'Explore VELTRIX account tiers. Transparent pricing with no hidden fees.',
+  title: 'Pricing — SORELO',
+  description: 'Explore SORELO account tiers. Transparent pricing with no hidden fees.',
 };
 
 const PLANS = [
@@ -15,7 +15,7 @@ const PLANS = [
     highlight: false,
     features: [
       'Single currency account',
-      'VELTRIX debit card',
+      'SORELO debit card',
       'Up to 5 transfers per month',
       'Email support',
       'Mobile app access',
@@ -66,7 +66,7 @@ const FEES_NOTE = [
   'All prices are indicative and subject to change.',
   'Full fee schedules will be presented before any chargeable action.',
   'Exchange rates applied to transfers are displayed clearly before confirmation.',
-  'VELTRIX does not charge hidden fees.',
+  'SORELO does not charge hidden fees.',
   'Specific pricing may vary by country of residence.',
 ];
 

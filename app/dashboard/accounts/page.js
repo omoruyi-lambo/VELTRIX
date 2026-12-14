@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useState } from 'react';
 import PageHeader from '@/components/dashboard/PageHeader';
@@ -97,7 +97,7 @@ export default function AccountsPage() {
       <PageHeader
         icon="fa-solid fa-wallet"
         title="My Accounts"
-        subtitle="View your VELTRIX account details and balances."
+        subtitle="View your SORELO account details and balances."
         breadcrumb={[{ label: 'My Accounts' }]}
       />
 
@@ -112,7 +112,7 @@ export default function AccountsPage() {
           <EmptyState
             icon="fa-solid fa-wallet"
             title="No accounts yet"
-            description="Your VELTRIX account is being set up. Please check back shortly or contact support."
+            description="Your SORELO account is being set up. Please check back shortly or contact support."
             actionHref="/dashboard/support"
             actionLabel="Contact Support"
           />

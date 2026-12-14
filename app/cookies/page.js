@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Cookie Policy — VELTRIX',
-  description: 'Understand how VELTRIX uses cookies and similar technologies on its platform.',
+  title: 'Cookie Policy — SORELO',
+  description: 'Understand how SORELO uses cookies and similar technologies on its platform.',
 };
 
 const COOKIE_TYPES = [
@@ -56,7 +56,7 @@ export default function CookiesPage() {
               Cookies are small text files stored on your device when you visit a website. They are widely used to make websites work efficiently and to provide information to website owners.
             </p>
             <p className="text-sm text-[#52657A] leading-relaxed">
-              VELTRIX uses cookies and similar technologies to operate our platform, improve your experience and keep your account secure.
+              SORELO uses cookies and similar technologies to operate our platform, improve your experience and keep your account secure.
             </p>
           </div>
 
@@ -85,7 +85,7 @@ export default function CookiesPage() {
             <h2 className="text-lg font-bold text-[#071D36] mb-4">Managing Cookies</h2>
             <div className="space-y-3 text-sm text-[#52657A] leading-relaxed">
               <p>You can control and manage cookies through your browser settings. Most browsers allow you to refuse cookies, delete existing cookies or be notified when cookies are set.</p>
-              <p>Please note that disabling essential cookies may affect the functionality of the VELTRIX platform, including your ability to log in and access your account.</p>
+              <p>Please note that disabling essential cookies may affect the functionality of the SORELO platform, including your ability to log in and access your account.</p>
               <p>For more information on managing cookies, visit your browser&apos;s help documentation or{' '}
                 <a href="https://www.allaboutcookies.org" target="_blank" rel="noopener noreferrer" className="text-[#2687B4] hover:underline">
                   www.allaboutcookies.org

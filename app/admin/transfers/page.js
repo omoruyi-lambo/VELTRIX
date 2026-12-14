@@ -1,11 +1,11 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect, useCallback } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
 const STATUS_FILTERS = ['All','Pending','Processing','Completed','Failed','Cancelled','Reversed'];
 const TYPE_FILTERS   = ['All','Internal','International'];
-const SIM_NOTICE     = 'VELTRIX DEMO: All transfers shown are simulated. No real funds were moved.';
+const SIM_NOTICE     = 'SORELO: All transfers shown are simulated. No real funds were moved.';
 const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$' };
 
 function formatMinor(minor, currency) {

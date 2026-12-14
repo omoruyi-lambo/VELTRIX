@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useRef, useState } from 'react';
 
@@ -132,7 +132,7 @@ export default function InvestmentChart() {
         seriesRef.current = null;
       };
     }).catch(err => {
-      console.error('[VELTRIX] Chart library error:', err);
+      console.error('[SORELO] Chart library error:', err);
       setStatus('error');
     });
 
@@ -170,7 +170,7 @@ export default function InvestmentChart() {
 
       if (raw['Note'] || raw['Information']) {
         // Rate limited
-        console.warn('[VELTRIX] Alpha Vantage:', raw['Note'] || raw['Information']);
+        console.warn('[SORELO] Alpha Vantage:', raw['Note'] || raw['Information']);
         applyData(lineSeries, ILLUSTRATIVE_DATA);
         setStatus('illustrative');
         setLastUpdate('Rate limit reached — showing illustrative data');
@@ -195,7 +195,7 @@ export default function InvestmentChart() {
       setLastUpdate(`${last?.time} · ~15 min delay`);
       setStatus('delayed');
     } catch (err) {
-      console.error('[VELTRIX] Chart data error:', err.message);
+      console.error('[SORELO] Chart data error:', err.message);
       applyData(lineSeries, ILLUSTRATIVE_DATA);
       setStatus('illustrative');
       setLastUpdate('Live data unavailable — showing illustrative data');

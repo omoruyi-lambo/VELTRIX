@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Savings Accounts — VELTRIX',
-  description: 'Open a VELTRIX savings account. Flexible and fixed-term options to help you grow your money.',
+  title: 'Savings Accounts — SORELO',
+  description: 'Open a SORELO savings account. Flexible and fixed-term options to help you grow your money.',
 };
 
 const ACCOUNT_TYPES = [
@@ -73,7 +73,7 @@ export default function SavingsPage() {
                 <span className="text-white/70 text-xs font-medium tracking-widest uppercase">Savings Accounts</span>
               </div>
               <h1 className="text-4xl sm:text-5xl font-bold text-white leading-tight mb-5">
-                Grow your savings with VELTRIX
+                Grow your savings with SORELO
               </h1>
               <p className="text-white/60 text-lg leading-relaxed mb-6">
                 Flexible, fixed-term and goal-based savings accounts designed to help you build wealth at your own pace.
@@ -126,7 +126,7 @@ export default function SavingsPage() {
             <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Account Options</p>
             <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">Choose how you want to save</h2>
             <p className="text-[#52657A] max-w-xl mx-auto">
-              Whether you prefer flexibility or want to maximise returns with a fixed term, VELTRIX has a savings option for you.
+              Whether you prefer flexibility or want to maximise returns with a fixed term, SORELO has a savings option for you.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -168,7 +168,7 @@ export default function SavingsPage() {
       <section className="py-20 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-14">
-            <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Why VELTRIX Savings</p>
+            <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Why SORELO Savings</p>
             <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">Everything you need to save smarter</h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -188,7 +188,7 @@ export default function SavingsPage() {
       {/* CTA */}
       <section className="bg-[#071D36] py-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-3xl font-bold text-white mb-4">Start saving with VELTRIX</h2>
+          <h2 className="text-3xl font-bold text-white mb-4">Start saving with SORELO</h2>
           <p className="text-white/60 mb-8">
             Open your account today and be ready to start saving as soon as our savings products launch.
           </p>

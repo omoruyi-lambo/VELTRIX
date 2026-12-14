@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useState } from 'react';
 import PageHeader from '@/components/dashboard/PageHeader';
@@ -11,7 +11,7 @@ const FAQS = [
   { q: 'When will transfers and deposits be available?', a: 'We are configuring our banking provider integrations. You will be notified by email as soon as these features are live.' },
   { q: 'How do I update my email address?',        a: 'Email changes require identity verification. Please contact our support team to request this.' },
   { q: 'Is my data secure?',                       a: 'Yes. All data is encrypted in transit and at rest using 256-bit SSL encryption.' },
-  { q: 'How do I report suspicious activity?',     a: 'Contact our security team immediately via the chat below or email security@veltrix.com.' },
+  { q: 'How do I report suspicious activity?',     a: 'Contact our security team immediately via the chat below or email security@sorelo.com.' },
 ];
 
 export default function SupportPage() {
@@ -60,9 +60,9 @@ export default function SupportPage() {
             </h3>
             <div className="space-y-3">
               {[
-                { icon: 'fa-solid fa-envelope', label: 'Email Support',  value: 'support@veltrix.com', href: 'mailto:support@veltrix.com', sub: 'Response within 24 hours' },
+                { icon: 'fa-solid fa-envelope', label: 'Email Support',  value: 'support@sorelo.com', href: 'mailto:support@sorelo.com', sub: 'Response within 24 hours' },
                 { icon: 'fa-solid fa-phone',    label: 'Phone Support',  value: '+44 20 0000 0000',    href: 'tel:+442000000000',           sub: 'Mon–Fri 9am–6pm GMT' },
-                { icon: 'fa-solid fa-shield-halved', label: 'Security Team', value: 'security@veltrix.com', href: 'mailto:security@veltrix.com', sub: 'For urgent security concerns' },
+                { icon: 'fa-solid fa-shield-halved', label: 'Security Team', value: 'security@sorelo.com', href: 'mailto:security@sorelo.com', sub: 'For urgent security concerns' },
               ].map((c) => (
                 <a key={c.label} href={c.href} className="flex items-start gap-3 p-3 rounded-xl bg-[#F0F3F8] hover:bg-[#DCECF7] transition-colors group">
                   <div className="w-8 h-8 rounded-lg bg-[#071D36] flex items-center justify-center flex-shrink-0">
@@ -83,7 +83,7 @@ export default function SupportPage() {
             <i className="fa-solid fa-triangle-exclamation text-red-500 mt-0.5 flex-shrink-0" />
             <div className="text-xs text-red-700">
               <p className="font-semibold mb-1">Suspicious activity?</p>
-              <p>Contact us immediately at <a href="mailto:security@veltrix.com" className="underline font-semibold">security@veltrix.com</a></p>
+              <p>Contact us immediately at <a href="mailto:security@sorelo.com" className="underline font-semibold">security@sorelo.com</a></p>
             </div>
           </div>
 

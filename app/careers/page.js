@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Careers — VELTRIX',
-  description: 'Join the VELTRIX team. We are building the future of international digital banking.',
+  title: 'Careers — SORELO',
+  description: 'Join the SORELO team. We are building the future of international digital banking.',
 };
 
 const VALUES = [
@@ -41,7 +41,7 @@ export default function CareersPage() {
             Help us build the future of banking
           </h1>
           <p className="text-white/60 text-lg max-w-2xl mx-auto leading-relaxed">
-            VELTRIX is building a new kind of international banking platform. We are looking for talented, driven people who want to make a real impact in fintech.
+            SORELO is building a new kind of international banking platform. We are looking for talented, driven people who want to make a real impact in fintech.
           </p>
         </div>
       </section>
@@ -112,7 +112,7 @@ export default function CareersPage() {
       {/* CTA */}
       <section className="bg-[#071D36] py-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-3xl font-bold text-white mb-4">Interested in joining VELTRIX?</h2>
+          <h2 className="text-3xl font-bold text-white mb-4">Interested in joining SORELO?</h2>
           <p className="text-white/60 mb-8 leading-relaxed">
             Even if there are no open roles right now, we would love to hear from talented people who share our mission.
           </p>

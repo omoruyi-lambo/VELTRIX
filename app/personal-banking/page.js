@@ -2,13 +2,13 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Personal Banking — VELTRIX',
-  description: 'Open a VELTRIX personal account. Multi-currency banking, debit cards, global transfers and savings — all in one platform.',
+  title: 'Personal Banking — SORELO',
+  description: 'Open a SORELO personal account. Multi-currency banking, debit cards, global transfers and savings — all in one platform.',
 };
 
 const FEATURES = [
   { icon: 'fa-solid fa-wallet',                 title: 'Multi-Currency Accounts',    desc: 'Hold USD, GBP, EUR, CAD and more in a single account.' },
-  { icon: 'fa-solid fa-credit-card',            title: 'VELTRIX Debit Card',          desc: 'Spend globally in any currency at millions of locations.' },
+  { icon: 'fa-solid fa-credit-card',            title: 'SORELO Debit Card',          desc: 'Spend globally in any currency at millions of locations.' },
   { icon: 'fa-solid fa-arrow-right-arrow-left', title: 'International Transfers',     desc: 'Send and receive money worldwide quickly and securely.' },
   { icon: 'fa-solid fa-piggy-bank',             title: 'Savings Accounts',            desc: 'Flexible and fixed-term savings to grow your wealth.' },
   { icon: 'fa-solid fa-mobile-screen',          title: 'Mobile Banking App',          desc: 'Manage everything from your smartphone, any time.' },
@@ -79,7 +79,7 @@ export default function PersonalBankingPage() {
           <div className="text-center mb-14">
             <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">What You Get</p>
             <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">Everything in one account</h2>
-            <p className="text-[#52657A] max-w-xl mx-auto">Your VELTRIX personal account comes with a full suite of tools to manage your finances globally.</p>
+            <p className="text-[#52657A] max-w-xl mx-auto">Your SORELO personal account comes with a full suite of tools to manage your finances globally.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {FEATURES.map((f) => (
@@ -121,7 +121,7 @@ export default function PersonalBankingPage() {
       {/* CTA */}
       <section className="bg-[#071D36] py-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-3xl font-bold text-white mb-4">Start your VELTRIX journey today</h2>
+          <h2 className="text-3xl font-bold text-white mb-4">Start your SORELO journey today</h2>
           <p className="text-white/60 mb-8">Open a personal account in minutes. No paperwork. No branch visit.</p>
           <Link href="/register" className="inline-flex items-center gap-2 bg-[#2687B4] hover:bg-[#1f6fa0] text-white font-semibold px-8 py-4 rounded-full transition-colors text-base">
             Open a Free Account <i className="fa-solid fa-arrow-right text-sm" />

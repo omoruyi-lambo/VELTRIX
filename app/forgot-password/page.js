@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -54,7 +54,7 @@ export default function ForgotPasswordPage() {
           <div>
             <p className="text-[#071D36] font-semibold text-lg mb-1.5">Reset link sent</p>
             <p className="text-[#52657A] text-sm leading-relaxed max-w-sm mx-auto">
-              If <span className="font-semibold text-[#071D36]">{email}</span> is registered with VELTRIX,
+              If <span className="font-semibold text-[#071D36]">{email}</span> is registered with SORELO,
               you will receive a password reset link within a few minutes.
             </p>
           </div>

@@ -1,9 +1,9 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 
 /**
  * GET /api/transfers/lookup?accountNumber=VLX-GBP-00000001
- * Looks up a VELTRIX account by its display account number.
+ * Looks up a SORELO account by its display account number.
  * Returns public-facing account info only (name, currency, status).
  * Never returns internal IDs or sensitive data to the browser.
  *
@@ -46,7 +46,7 @@ export async function GET(request) {
     return NextResponse.json({
       accountId:     account.id,          // needed to execute the transfer
       accountNumber: account.account_number,
-      accountHolder: account.account_holder || 'VELTRIX Customer',
+      accountHolder: account.account_holder || 'SORELO Customer',
       currencyCode:  account.currency_code,
       displayName:   account.display_name,
       status:        account.status,

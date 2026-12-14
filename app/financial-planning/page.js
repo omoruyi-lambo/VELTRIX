@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Financial Planning — VELTRIX',
-  description: 'Plan your financial future with VELTRIX. Budgeting tools, savings goals, wealth management and expert insights — all in one platform.',
+  title: 'Financial Planning — SORELO',
+  description: 'Plan your financial future with SORELO. Budgeting tools, savings goals, wealth management and expert insights — all in one platform.',
 };
 
 const TOOLS = [
@@ -67,7 +67,7 @@ export default function FinancialPlanningPage() {
                 Plan your financial future with confidence
               </h1>
               <p className="text-white/60 text-lg leading-relaxed mb-5">
-                VELTRIX financial planning tools help you set goals, track budgets, manage wealth and make smarter money decisions — all in one platform.
+                SORELO financial planning tools help you set goals, track budgets, manage wealth and make smarter money decisions — all in one platform.
               </p>
 
               <div className="inline-flex items-center gap-3 bg-white/8 border border-white/15 rounded-xl px-4 py-3 mb-8">
@@ -122,7 +122,7 @@ export default function FinancialPlanningPage() {
       <section className="py-16 bg-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
-            <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">The VELTRIX Approach</p>
+            <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">The SORELO Approach</p>
             <h2 className="text-3xl font-bold text-[#071D36] mb-4">A simple framework for your finances</h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -170,7 +170,7 @@ export default function FinancialPlanningPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="bg-[#F0F3F8] border border-[#e4e9f0] rounded-2xl p-6 text-xs text-[#52657A] leading-relaxed">
             <p className="font-semibold text-[#071D36] mb-2">Important</p>
-            <p>VELTRIX financial planning tools are illustrative and informational only. They do not constitute regulated financial advice. For personalised financial advice, please consult an independent, authorised financial advisor.</p>
+            <p>SORELO financial planning tools are illustrative and informational only. They do not constitute regulated financial advice. For personalised financial advice, please consult an independent, authorised financial advisor.</p>
           </div>
         </div>
       </section>

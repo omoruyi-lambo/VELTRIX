@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
 /**
@@ -25,7 +25,7 @@ export async function GET(request) {
   // Handle error from Supabase (e.g. expired link)
   if (error) {
     const msg = errorDescription || error;
-    console.error('[VELTRIX] Auth callback error from provider:', msg);
+    console.error('[SORELO] Auth callback error from provider:', msg);
     return NextResponse.redirect(
       `${origin}/login?error=auth_provider_error&message=${encodeURIComponent(msg)}`
     );
@@ -39,7 +39,7 @@ export async function GET(request) {
   const key  = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !key) {
-    console.error('[VELTRIX] Supabase credentials not configured.');
+    console.error('[SORELO] Supabase credentials not configured.');
     return NextResponse.redirect(`${origin}/login?error=service_unavailable`);
   }
 
@@ -50,7 +50,7 @@ export async function GET(request) {
   const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
 
   if (exchangeError) {
-    console.error('[VELTRIX] Code exchange failed:', exchangeError.message);
+    console.error('[SORELO] Code exchange failed:', exchangeError.message);
     return NextResponse.redirect(
       `${origin}/login?error=auth_callback_failed&message=${encodeURIComponent(exchangeError.message)}`
     );

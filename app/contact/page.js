@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
 import PublicLayout from '@/components/PublicLayout';
@@ -14,7 +14,7 @@ const TOPICS = [
 ];
 
 const CONTACT_CHANNELS = [
-  { icon: 'fa-solid fa-envelope',  title: 'Email Support',   detail: 'support@veltrix.com',    sub: 'Response within 24 hours',  href: 'mailto:support@veltrix.com', cta: 'Send Email' },
+  { icon: 'fa-solid fa-envelope',  title: 'Email Support',   detail: 'support@sorelo.com',    sub: 'Response within 24 hours',  href: 'mailto:support@sorelo.com', cta: 'Send Email' },
   { icon: 'fa-solid fa-phone',     title: 'Phone Support',   detail: '+44 20 0000 0000',        sub: 'Mon–Fri, 9am–6pm GMT',      href: 'tel:+442000000000',         cta: 'Call Now' },
   { icon: 'fa-solid fa-comments',  title: 'Live Chat',       detail: 'Chat with our team',      sub: 'Coming soon',               href: null,                        cta: 'Coming Soon' },
 ];

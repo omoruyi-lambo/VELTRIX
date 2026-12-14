@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -75,7 +75,7 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthLayout title="Welcome back" subtitle="Sign in to your VELTRIX account to continue.">
+    <AuthLayout title="Welcome back" subtitle="Sign in to your SORELO account to continue.">
 
       {/* Notification banner */}
       {notification && (

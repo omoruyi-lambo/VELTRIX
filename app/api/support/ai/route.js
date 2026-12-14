@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 
 /**
- * VELTRIX AI Support — Groq-powered server-side route.
+ * SORELO AI Support — Groq-powered server-side route.
  *
  * Architecture:
  *   1. Groq is the ONLY hard dependency. If it fails, an honest error is returned.
@@ -34,15 +34,15 @@ function checkRateLimit(key) {
 }
 
 // ── System prompt ──────────────────────────────────────────────────────────
-const SYSTEM_PROMPT = `You are the VELTRIX Support Assistant — a professional, helpful AI assistant for VELTRIX, an international digital banking platform.
+const SYSTEM_PROMPT = `You are the SORELO Support Assistant — a professional, helpful AI assistant for SORELO, an international digital banking platform.
 
-ABOUT VELTRIX:
-VELTRIX provides multi-currency accounts (GBP, USD, EUR, CAD, CHF, NGN), internal transfers between VELTRIX accounts, international transfer simulation, savings accounts, an investment marketplace (coming soon), financial planning tools and 24/7 AI support.
+About SORELO:
+SORELO provides multi-currency accounts (GBP, USD, EUR, CAD, CHF, NGN), internal transfers between SORELO accounts, international transfer simulation, savings accounts, an investment marketplace (coming soon), financial planning tools and 24/7 AI support.
 
 YOUR ROLE:
-- Answer questions about VELTRIX services, accounts and features.
+- Answer questions about SORELO Services, accounts and features.
 - Explain the customer dashboard: accounts, transfers, transactions, notifications, profile, security.
-- Explain how transfers work: internal (VELTRIX-to-VELTRIX using account numbers like VLX-GBP-00000001) and international.
+- Explain how transfers work: internal (SORELO-to-SORELO using account numbers like VLX-GBP-00000001) and international.
 - Guide customers through account management: viewing balances, updating profile, changing password.
 - Explain the investment marketplace (coming soon) and what it will offer.
 - Answer frequently asked questions about security, privacy and account safety.
@@ -157,7 +157,7 @@ async function trySaveConversation(userId, message, aiReply, conversationId) {
     return { conversationId: convId, messageId: aiMsg?.id };
   } catch (err) {
     // Never crash — Supabase issues are logged but don't break AI responses
-    console.warn('[VELTRIX] Conversation save failed (non-fatal):', err.message);
+    console.warn('[SORELO] Conversation save failed (non-fatal):', err.message);
     return null;
   }
 }
@@ -167,9 +167,9 @@ export async function POST(request) {
   // ── Step 1: Check GROQ_API_KEY first — fail fast with a clear message ────
   const groqApiKey = process.env.GROQ_API_KEY;
   if (!groqApiKey) {
-    console.error('[VELTRIX] GROQ_API_KEY is not set. Add it to Vercel Environment Variables and redeploy.');
+    console.error('[SORELO] GROQ_API_KEY is not set. Add it to Vercel Environment Variables and redeploy.');
     return NextResponse.json({
-      reply:   'The AI assistant is not configured. Please email support@veltrix.com for help.',
+      reply:   'The AI assistant is not configured. Please email support@sorelo.com for help.',
       handover: false,
       error:   'AI_NOT_CONFIGURED',
     });
@@ -257,12 +257,12 @@ export async function POST(request) {
       });
       aiReply    = completion.choices?.[0]?.message?.content?.trim() || '';
       tokensUsed = completion.usage?.total_tokens || 0;
-      console.log(`[VELTRIX] Groq OK — model: ${modelId}, tokens: ${tokensUsed}`);
+      console.log(`[SORELO] Groq OK — model: ${modelId}, tokens: ${tokensUsed}`);
       lastGroqError = null;
       break; // success — stop trying
     } catch (groqErr) {
       lastGroqError = groqErr;
-      console.warn(`[VELTRIX] Groq model ${modelId} failed — status: ${groqErr?.status}, msg: ${groqErr?.message}`);
+      console.warn(`[SORELO] Groq model ${modelId} failed — status: ${groqErr?.status}, msg: ${groqErr?.message}`);
       // 404 = model not available on this tier — try next
       // 401 = bad key — no point retrying
       if (groqErr?.status === 401) break;
@@ -272,12 +272,12 @@ export async function POST(request) {
   if (lastGroqError) {
     const status = lastGroqError?.status;
     const errMsg = lastGroqError?.message || 'Unknown error';
-    console.error(`[VELTRIX] All Groq models failed — last status: ${status}, message: ${errMsg}`);
+    console.error(`[SORELO] All Groq models failed — last status: ${status}, message: ${errMsg}`);
 
-    let reply = "I'm having trouble right now. Please try again in a moment or contact support@veltrix.com.";
+    let reply = "I'm having trouble right now. Please try again in a moment or contact support@sorelo.com.";
     if (status === 401) {
-      console.error('[VELTRIX] Groq 401 — GROQ_API_KEY value is invalid. Check the key in Vercel settings.');
-      reply = 'The AI assistant has a configuration issue. Please contact support@veltrix.com.';
+      console.error('[SORELO] Groq 401 — GROQ_API_KEY value is invalid. Check the key in Vercel settings.');
+      reply = 'The AI assistant has a configuration issue. Please contact support@sorelo.com.';
     } else if (status === 429) {
       reply = 'The AI assistant is busy. Please try again in a moment.';
     }

@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Privacy Policy — VELTRIX',
-  description: 'Read the VELTRIX Privacy Policy. Understand how we collect, use and protect your personal information.',
+  title: 'Privacy Policy — SORELO',
+  description: 'Read the SORELO Privacy Policy. Understand how we collect, use and protect your personal information.',
 };
 
 const SECTIONS = [
@@ -11,7 +11,7 @@ const SECTIONS = [
     id: 'information-we-collect',
     title: '1. Information We Collect',
     content: [
-      'When you register for a VELTRIX account, we collect personal information including your full name, email address, phone number, date of birth, country of residence and identity verification documents.',
+      'When you register for a SORELO account, we collect personal information including your full name, email address, phone number, date of birth, country of residence and identity verification documents.',
       'When you use our platform, we automatically collect technical information including your IP address, browser type, device information, pages visited and usage patterns.',
       'We collect transaction data when you use our banking services, including payment amounts, recipients, dates and descriptions. This data is essential for providing the service and complying with legal obligations.',
     ],
@@ -20,7 +20,7 @@ const SECTIONS = [
     id: 'how-we-use',
     title: '2. How We Use Your Information',
     content: [
-      'To provide, operate and improve the VELTRIX platform and banking services.',
+      'To provide, operate and improve the SORELO platform and banking services.',
       'To verify your identity and comply with Anti-Money Laundering (AML) and Know Your Customer (KYC) regulations.',
       'To process transactions and manage your accounts.',
       'To send you service-related communications including security alerts and account notifications.',
@@ -56,7 +56,7 @@ const SECTIONS = [
       'You have the right to request correction of inaccurate personal data.',
       'You may request deletion of your personal data, subject to legal retention requirements.',
       'You have the right to object to or restrict certain processing of your data.',
-      'To exercise any of these rights, contact us at privacy@veltrix.com.',
+      'To exercise any of these rights, contact us at privacy@sorelo.com.',
     ],
   },
   {
@@ -81,14 +81,14 @@ const SECTIONS = [
     title: '8. Changes to This Policy',
     content: [
       'We may update this Privacy Policy from time to time. When we make significant changes, we will notify you by email or through a notice on our platform.',
-      'Your continued use of VELTRIX after changes are made constitutes acceptance of the updated policy.',
+      'Your continued use of SORELO after changes are made constitutes acceptance of the updated policy.',
     ],
   },
   {
     id: 'contact',
     title: '9. Contact Us',
     content: [
-      'For privacy-related enquiries, please contact our Data Protection team at privacy@veltrix.com.',
+      'For privacy-related enquiries, please contact our Data Protection team at privacy@sorelo.com.',
       'You also have the right to lodge a complaint with the relevant data protection authority in your country.',
     ],
   },
@@ -133,7 +133,7 @@ export default function PrivacyPage() {
             {/* Main content */}
             <div className="lg:col-span-3 space-y-8">
               <div className="bg-[#DCECF7] border border-[#b8d8ef] rounded-2xl p-5 text-sm text-[#1a5a82]">
-                <p>This Privacy Policy explains how VELTRIX collects, uses, shares and protects your personal information. Please read it carefully.</p>
+                <p>This Privacy Policy explains how SORELO collects, uses, shares and protects your personal information. Please read it carefully.</p>
               </div>
 
               {SECTIONS.map((section) => (

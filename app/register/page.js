@@ -140,7 +140,7 @@ export default function RegisterPage() {
           {/* Steps */}
           <div className="bg-[#F0F3F8] rounded-xl p-4 text-left space-y-2.5">
             {[
-              'Open the email from VELTRIX in your inbox.',
+              'Open the email from SORELO in your inbox.',
               'Click the "Confirm email address" button.',
               "If you don't see it, check your spam folder.",
             ].map((step, i) => (
@@ -173,7 +173,7 @@ export default function RegisterPage() {
   return (
     <AuthLayout
       title="Open your account"
-      subtitle="Join VELTRIX — it only takes a few minutes."
+      subtitle="Join SORELO — it only takes a few minutes."
       maxWidth="max-w-[540px]"
     >
       {/* Error banner */}

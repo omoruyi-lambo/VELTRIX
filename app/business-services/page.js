@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Business Services — VELTRIX',
-  description: 'Discover VELTRIX business banking services — accounts, international payments, merchant tools, API access and cash flow management.',
+  title: 'Business Services — SORELO',
+  description: 'Discover SORELO Business banking services — accounts, international payments, merchant tools, API access and cash flow management.',
 };
 
 const SERVICES = [
@@ -38,7 +38,7 @@ const SERVICES = [
   {
     icon: 'fa-solid fa-code',
     title: 'API Integration',
-    desc: 'Connect VELTRIX directly to your existing business systems and automate your financial workflows.',
+    desc: 'Connect SORELO directly to your existing business systems and automate your financial workflows.',
     status: 'coming-soon',
     features: ['RESTful API', 'Webhook notifications', 'Developer documentation', 'Sandbox environment'],
   },
@@ -86,7 +86,7 @@ export default function BusinessServicesPage() {
             <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">What We Offer</p>
             <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">Everything your business needs</h2>
             <p className="text-[#52657A] max-w-xl mx-auto">
-              VELTRIX business banking is being built to give companies of all sizes a modern, international financial platform.
+              SORELO Business banking is being built to give companies of all sizes a modern, international financial platform.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect, useCallback } from 'react';
 import PageHeader from '@/components/dashboard/PageHeader';
@@ -38,7 +38,7 @@ function TransferRow({ txn, userId, onClick }) {
   const isSender  = txn.sender_user_id === userId;
   const amount    = isSender ? txn.total_debit_minor : txn.credit_amount_minor;
   const currency  = isSender ? txn.sender_currency  : txn.destination_currency;
-  const typeLabel = txn.transfer_type === 'internal' ? 'VELTRIX Transfer' : 'International';
+  const typeLabel = txn.transfer_type === 'internal' ? 'SORELO Transfer' : 'International';
 
   return (
     <button
@@ -76,7 +76,7 @@ function TransferDetail({ txn, userId, onClose }) {
 
   const rows = [
     { label: 'Reference',          value: txn.reference },
-    { label: 'Type',               value: txn.transfer_type === 'internal' ? 'VELTRIX Transfer' : 'International Transfer' },
+    { label: 'Type',               value: txn.transfer_type === 'internal' ? 'SORELO Transfer' : 'International Transfer' },
     { label: 'Status',             value: txn.status.charAt(0).toUpperCase() + txn.status.slice(1) },
     { label: 'Recipient',          value: txn.recipient_name },
     ...(txn.recipient_bank_name    ? [{ label: 'Bank',       value: txn.recipient_bank_name }]    : []),

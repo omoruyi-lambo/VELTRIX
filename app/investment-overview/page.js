@@ -2,8 +2,8 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Investment Overview — VELTRIX',
-  description: 'Discover the full range of investment products available through VELTRIX — share trading, portfolio management and financial planning.',
+  title: 'Investment Overview — SORELO',
+  description: 'Discover the full range of investment products available through SORELO — share trading, portfolio management and financial planning.',
 };
 
 const INVESTMENT_PRODUCTS = [
@@ -26,7 +26,7 @@ const INVESTMENT_PRODUCTS = [
   {
     icon: 'fa-solid fa-clipboard-list',
     title: 'Financial Planning',
-    desc: 'Set goals, track your budget and build a clear financial plan with VELTRIX planning tools.',
+    desc: 'Set goals, track your budget and build a clear financial plan with SORELO planning tools.',
     href: '/financial-planning',
     status: 'coming-soon',
     highlights: ['Goal-based savings', 'Budget tracker', 'Cash flow forecasting'],
@@ -41,10 +41,10 @@ const INVESTMENT_PRODUCTS = [
   },
 ];
 
-const WHY_VELTRIX = [
+const WHY_SORELO = [
   { icon: 'fa-solid fa-globe',           title: 'Global Access',       desc: 'Invest in markets across the US, Europe, Asia and beyond from one account.' },
   { icon: 'fa-solid fa-shield-halved',   title: 'Regulated & Secure',  desc: 'All investment services will be provided through authorised, regulated providers.' },
-  { icon: 'fa-solid fa-mobile-screen',   title: 'All in One App',      desc: 'Manage your banking and investments from the same VELTRIX dashboard.' },
+  { icon: 'fa-solid fa-mobile-screen',   title: 'All in One App',      desc: 'Manage your banking and investments from the same SORELO dashboard.' },
   { icon: 'fa-solid fa-tag',             title: 'Transparent Costs',   desc: 'Full fee disclosure before every trade. No hidden charges.' },
 ];
 
@@ -67,13 +67,13 @@ export default function InvestmentOverviewPage() {
             All your investments in one place
           </h1>
           <p className="text-white/60 text-lg max-w-2xl mx-auto leading-relaxed mb-8">
-            VELTRIX brings together share trading, portfolio management and financial planning tools in a single intelligent platform.
+            SORELO brings together share trading, portfolio management and financial planning tools in a single intelligent platform.
           </p>
           {/* Risk notice */}
           <div className="inline-flex items-start gap-3 bg-amber-500/15 border border-amber-500/30 rounded-xl px-5 py-3 text-left max-w-2xl mx-auto">
             <i className="fa-solid fa-triangle-exclamation text-amber-400 text-sm flex-shrink-0 mt-0.5" />
             <p className="text-amber-200 text-xs leading-relaxed">
-              <strong>Investment Risk Notice:</strong> The value of investments can go down as well as up. Past performance is not a reliable indicator of future results. VELTRIX does not provide financial advice.
+              <strong>Investment Risk Notice:</strong> The value of investments can go down as well as up. Past performance is not a reliable indicator of future results. SORELO does not provide financial advice.
             </p>
           </div>
         </div>
@@ -107,7 +107,7 @@ export default function InvestmentOverviewPage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-14">
             <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Investment Products</p>
-            <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">What VELTRIX Investments will offer</h2>
+            <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">What SORELO Investments will offer</h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {INVESTMENT_PRODUCTS.map((product) => (
@@ -144,15 +144,15 @@ export default function InvestmentOverviewPage() {
         </div>
       </section>
 
-      {/* Why VELTRIX */}
+      {/* Why SORELO */}
       <section className="py-16 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
-            <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Why VELTRIX</p>
+            <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">Why SORELO</p>
             <h2 className="text-3xl font-bold text-[#071D36] mb-4">Investments alongside your banking</h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {WHY_VELTRIX.map((item) => (
+            {WHY_SORELO.map((item) => (
               <div key={item.title} className="bg-[#F0F3F8] rounded-2xl p-6">
                 <div className="w-11 h-11 rounded-xl bg-[#DCECF7] flex items-center justify-center mb-4">
                   <i className={`${item.icon} text-[#2687B4] text-lg`} />
@@ -170,9 +170,9 @@ export default function InvestmentOverviewPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="bg-white border border-[#e4e9f0] rounded-2xl p-6 text-xs text-[#52657A] leading-relaxed space-y-2">
             <p className="font-semibold text-[#071D36]">Important Investment Disclaimer</p>
-            <p>All investment products shown on this page are illustrative of planned future services. No investment services are currently operational through VELTRIX.</p>
+            <p>All investment products shown on this page are illustrative of planned future services. No investment services are currently operational through SORELO.</p>
             <p>When investment services launch, they will be provided through authorised, regulated investment providers. All applicable risks and fees will be clearly disclosed before any investment is made.</p>
-            <p>VELTRIX does not guarantee investment returns and does not provide regulated financial advice. Always seek independent advice from an authorised financial advisor before investing.</p>
+            <p>SORELO does not guarantee investment returns and does not provide regulated financial advice. Always seek independent advice from an authorised financial advisor before investing.</p>
           </div>
         </div>
       </section>
@@ -180,7 +180,7 @@ export default function InvestmentOverviewPage() {
       {/* CTA */}
       <section className="bg-[#071D36] py-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-3xl font-bold text-white mb-4">Get ready to invest with VELTRIX</h2>
+          <h2 className="text-3xl font-bold text-white mb-4">Get ready to invest with SORELO</h2>
           <p className="text-white/60 mb-8">Open your account now and be verified before our investment platform launches.</p>
           <div className="flex flex-wrap justify-center gap-4">
             <Link href="/register" className="inline-flex items-center gap-2 bg-[#2687B4] hover:bg-[#1f6fa0] text-white font-semibold px-7 py-3.5 rounded-full transition-colors">

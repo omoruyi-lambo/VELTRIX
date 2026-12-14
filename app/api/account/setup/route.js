@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 
 /**
@@ -62,7 +62,7 @@ export async function POST(request) {
     }
 
     // Fallback: direct INSERT with simple sequence approach
-    console.warn('[VELTRIX] provision_account_for_user RPC not available, falling back to direct insert:', rpcError?.message);
+    console.warn('[SORELO] provision_account_for_user RPC not available, falling back to direct insert:', rpcError?.message);
 
     // Build account number — fetch highest existing to avoid collisions
     const { data: maxRow } = await supabase
@@ -88,7 +88,7 @@ export async function POST(request) {
       const { data: inst } = await supabase
         .from('institutions')
         .select('id')
-        .eq('slug', 'veltrix')
+        .eq('slug', 'SORELO')
         .maybeSingle();
 
       if (inst) {
@@ -96,7 +96,7 @@ export async function POST(request) {
       } else {
         const { data: newInst } = await supabase
           .from('institutions')
-          .insert({ name: 'VELTRIX', slug: 'veltrix', country_code: 'GB', operating_currency: 'GBP', status: 'active' })
+          .insert({ name: 'SORELO', slug: 'SORELO', country_code: 'GB', operating_currency: 'GBP', status: 'active' })
           .select('id')
           .single();
         institutionId = newInst?.id || null;
@@ -133,7 +133,7 @@ export async function POST(request) {
           .single();
         return NextResponse.json({ account: raceExisting, created: false });
       }
-      console.error('[VELTRIX] account/setup insert error:', accError.message);
+      console.error('[SORELO] account/setup insert error:', accError.message);
       throw new Error(accError.message);
     }
 
@@ -147,7 +147,7 @@ export async function POST(request) {
 
     return NextResponse.json({ account, created: true });
   } catch (err) {
-    console.error('[VELTRIX] account/setup error:', err.message);
+    console.error('[SORELO] account/setup error:', err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

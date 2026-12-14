@@ -1,4 +1,4 @@
-import PageHeader from '@/components/dashboard/PageHeader';
+﻿import PageHeader from '@/components/dashboard/PageHeader';
 import ComingSoon from '@/components/dashboard/ComingSoon';
 
 export default function PortfolioPage() {
@@ -14,7 +14,7 @@ export default function PortfolioPage() {
         <ComingSoon
           icon="fa-solid fa-briefcase"
           title="Portfolio Tracking Coming Soon"
-          description="Your investment portfolio will be displayed here once you have made investments through VELTRIX and our investment provider connection is live."
+          description="Your investment portfolio will be displayed here once you have made investments through SORELO and our investment provider connection is live."
           features={[
             'Real-time portfolio value',
             'Individual holding performance',

@@ -2,12 +2,12 @@ import Link from 'next/link';
 import PublicLayout from '@/components/PublicLayout';
 
 export const metadata = {
-  title: 'Investments — VELTRIX',
-  description: 'Access global investment opportunities through VELTRIX. Share trading, portfolio management and financial planning — coming soon.',
+  title: 'Investments — SORELO',
+  description: 'Access global investment opportunities through SORELO. Share trading, portfolio management and financial planning — coming soon.',
 };
 
 const INVESTMENT_TYPES = [
-  { icon: 'fa-solid fa-chart-line',    title: 'Share Trading',          desc: 'Buy and sell shares on global stock markets directly through your VELTRIX account.' },
+  { icon: 'fa-solid fa-chart-line',    title: 'Share Trading',          desc: 'Buy and sell shares on global stock markets directly through your SORELO account.' },
   { icon: 'fa-solid fa-briefcase',     title: 'Portfolio Management',   desc: 'Track your holdings, monitor performance and manage your diversified investment portfolio.' },
   { icon: 'fa-solid fa-clipboard-list',title: 'Financial Planning',     desc: 'Tools and insights to help you plan for long-term financial goals.' },
   { icon: 'fa-solid fa-chart-pie',     title: 'Market Insights',        desc: 'Stay informed with market data, analysis and investment updates.' },
@@ -32,13 +32,13 @@ export default function InvestmentsPage() {
                 Grow your wealth with confidence
               </h1>
               <p className="text-white/60 text-lg leading-relaxed mb-5">
-                Access global investment opportunities, buy and sell shares, and manage your portfolio — all through VELTRIX.
+                Access global investment opportunities, buy and sell shares, and manage your portfolio — all through SORELO.
               </p>
               {/* Risk disclaimer */}
               <div className="bg-amber-500/15 border border-amber-500/30 rounded-xl px-4 py-3 mb-8">
                 <p className="text-amber-200 text-xs leading-relaxed">
                   <strong>Investment Risk Notice:</strong> The value of investments can go down as well as up.
-                  Past performance is not a reliable indicator of future results. VELTRIX does not provide financial advice.
+                  Past performance is not a reliable indicator of future results. SORELO does not provide financial advice.
                   Seek independent professional advice before investing.
                 </p>
               </div>
@@ -87,7 +87,7 @@ export default function InvestmentsPage() {
             <div className="flex-1 text-center sm:text-left">
               <p className="font-bold text-[#071D36] mb-1">Investment Marketplace — Coming Soon</p>
               <p className="text-[#52657A] text-sm leading-relaxed">
-                Our investment platform is being configured with authorised providers. Register your VELTRIX account now to be ready when it launches.
+                Our investment platform is being configured with authorised providers. Register your SORELO account now to be ready when it launches.
               </p>
             </div>
             <Link href="/register" className="flex-shrink-0 inline-flex items-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors">
@@ -103,7 +103,7 @@ export default function InvestmentsPage() {
           <div className="text-center mb-14">
             <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-3">What We&apos;re Building</p>
             <h2 className="text-3xl sm:text-4xl font-bold text-[#071D36] mb-4">Investment tools for everyone</h2>
-            <p className="text-[#52657A] max-w-xl mx-auto">From first-time investors to experienced traders, VELTRIX will offer tools suited to your needs.</p>
+            <p className="text-[#52657A] max-w-xl mx-auto">From first-time investors to experienced traders, SORELO will offer tools suited to your needs.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {INVESTMENT_TYPES.map((item) => (
@@ -125,8 +125,8 @@ export default function InvestmentsPage() {
           <div className="bg-[#F0F3F8] border border-[#e4e9f0] rounded-2xl p-6 text-xs text-[#52657A] leading-relaxed space-y-2">
             <p className="font-semibold text-[#071D36]">Important Investment Information</p>
             <p>Investments carry risk. The value of your investments can go down as well as up, and you may get back less than you invest.</p>
-            <p>Past performance is not a reliable indicator of future performance. VELTRIX does not provide regulated financial advice. Before making any investment decisions, you should consider seeking advice from an independent, authorised financial advisor.</p>
-            <p>VELTRIX investment services will only be made available once the platform has been configured with authorised, regulated investment providers. No investment services are currently operational.</p>
+            <p>Past performance is not a reliable indicator of future performance. SORELO does not provide regulated financial advice. Before making any investment decisions, you should consider seeking advice from an independent, authorised financial advisor.</p>
+            <p>SORELO investment services will only be made available once the platform has been configured with authorised, regulated investment providers. No investment services are currently operational.</p>
           </div>
         </div>
       </section>

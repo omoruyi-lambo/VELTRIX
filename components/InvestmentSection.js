@@ -1,4 +1,4 @@
-import Link from 'next/link';
+﻿import Link from 'next/link';
 import InvestmentChart from './InvestmentChart';
 import BankingServices from './BankingServices';
 
@@ -25,7 +25,7 @@ export default function InvestmentSection() {
               <div className="flex items-center gap-2 mb-5">
                 <span className="w-5 h-px bg-[#2687B4]" />
                 <span className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest">
-                  Invest with VELTRIX
+                  Invest with SORELO
                 </span>
               </div>
 

@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 
 /**
@@ -35,7 +35,7 @@ export async function GET(request) {
         totalDebitMinor,
         creditMinor:      amount,
         isSimulation:     true,
-        notice:           'VELTRIX DEMO: Simulated rate — not a real market rate.',
+        notice:           'SORELO: Simulated rate — not a real market rate.',
       });
     }
 
@@ -61,7 +61,7 @@ export async function GET(request) {
       totalDebitMinor,
       creditMinor,
       isSimulation: true,
-      notice:       'VELTRIX DEMO: Simulated exchange rate — not a real market rate.',
+      notice:       'SORELO: Simulated exchange rate — not a real market rate.',
     });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });

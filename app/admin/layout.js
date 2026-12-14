@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
@@ -127,7 +127,7 @@ export default function AdminLayout({ children }) {
       <div className="hidden lg:flex flex-col w-60 bg-[#071D36] flex-shrink-0 h-full">
         <div className="flex items-center px-5 h-16 border-b border-white/8 flex-shrink-0">
           <Link href="/" className="relative w-[120px] h-[36px]">
-            <Image src="/veltrix-logo.png" alt="VELTRIX" fill className="object-contain object-left brightness-0 invert" priority />
+            <Image src="/Sorelo-logo.png" alt="SORELO" fill className="object-contain object-left brightness-0 invert" priority />
           </Link>
         </div>
 
@@ -182,7 +182,7 @@ export default function AdminLayout({ children }) {
         <header className="h-14 bg-white border-b border-[#e4e9f0] flex items-center px-5 gap-4 flex-shrink-0">
           <div className="flex-1">
             <p className="text-xs text-[#52657A]">
-              <span className="font-semibold text-[#071D36]">VELTRIX</span>
+              <span className="font-semibold text-[#071D36]">SORELO</span>
               <span className="mx-1.5 text-[#c8d3de]">/</span>
               Admin Dashboard
             </p>

@@ -52,7 +52,7 @@ export default function DashboardTopbar({ user, profile, unreadCount = 0, onMenu
       {/* Page title area — hidden on small screens */}
       <div className="hidden sm:flex items-center gap-2 flex-1">
         <div className="text-xs text-[#52657A]">
-          <span className="font-medium text-[#071D36]">VELTRIX</span>
+          <span className="font-medium text-[#071D36]">SORELO</span>
           <span className="mx-1.5 text-[#c8d3de]">/</span>
           <span>Dashboard</span>
         </div>

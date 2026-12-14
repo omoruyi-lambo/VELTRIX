@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
 import PublicLayout from '@/components/PublicLayout';
@@ -80,7 +80,7 @@ export default function ContactSalesPage() {
           </div>
           <h1 className="text-4xl sm:text-5xl font-bold text-white mb-5">Talk to our business team</h1>
           <p className="text-white/60 text-lg max-w-xl mx-auto">
-            Interested in VELTRIX business banking? Tell us about your business and we will get back to you to discuss how we can help.
+            Interested in SORELO Business banking? Tell us about your business and we will get back to you to discuss how we can help.
           </p>
         </div>
       </section>
@@ -96,8 +96,8 @@ export default function ContactSalesPage() {
                   <i className="fa-solid fa-envelope text-[#2687B4]" />
                 </div>
                 <p className="font-bold text-[#071D36] mb-1">Email Sales</p>
-                <a href="mailto:business@veltrix.com" className="text-[#2687B4] text-sm font-medium hover:underline">
-                  business@veltrix.com
+                <a href="mailto:business@sorelo.com" className="text-[#2687B4] text-sm font-medium hover:underline">
+                  business@sorelo.com
                 </a>
                 <p className="text-[#52657A] text-xs mt-1">Response within 1 business day</p>
               </div>
@@ -135,7 +135,7 @@ export default function ContactSalesPage() {
                     </div>
                     <h2 className="text-xl font-bold text-[#071D36]">Enquiry received!</h2>
                     <p className="text-[#52657A] text-sm leading-relaxed max-w-sm mx-auto">
-                      Thank you for your interest in VELTRIX business banking. Our sales team will contact you within 1 business day.
+                      Thank you for your interest in SORELO Business banking. Our sales team will contact you within 1 business day.
                     </p>
                     <button
                       onClick={() => { setSubmitted(false); setForm({ name: '', company: '', email: '', phone: '', size: '', interest: '', message: '' }); }}

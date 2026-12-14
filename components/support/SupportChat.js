@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
@@ -38,7 +38,7 @@ function Message({ msg }) {
       <div className={`max-w-[78%] flex flex-col gap-1 ${isCustomer ? 'items-end' : 'items-start'}`}>
         {!isCustomer && (
           <span className="text-[10px] text-[#52657A] font-medium px-1">
-            {isAI ? 'VELTRIX Assistant' : isAgent ? 'Support Agent' : 'System'}
+            {isAI ? 'SORELO Assistant' : isAgent ? 'Support Agent' : 'System'}
           </span>
         )}
         <div className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
@@ -250,7 +250,7 @@ export default function SupportChat({ user }) {
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-white font-semibold text-sm">
-            {handedOver ? 'Support Agent' : 'VELTRIX Assistant'}
+            {handedOver ? 'Support Agent' : 'SORELO Assistant'}
           </p>
           <div className="flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
@@ -279,7 +279,7 @@ export default function SupportChat({ user }) {
               <i className="fa-solid fa-comments text-[#2687B4] text-xl" />
             </div>
             <div>
-              <p className="font-semibold text-[#071D36] text-sm mb-1">Welcome to VELTRIX Support</p>
+              <p className="font-semibold text-[#071D36] text-sm mb-1">Welcome to SORELO Support</p>
               <p className="text-xs text-[#52657A]">Ask me anything about your account or our services.</p>
             </div>
             {/* Quick actions */}
@@ -324,7 +324,7 @@ export default function SupportChat({ user }) {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={handedOver ? 'Message your agent…' : 'Ask the VELTRIX assistant…'}
+            placeholder={handedOver ? 'Message your agent…' : 'Ask the SORELO Assistant…'}
             rows={1}
             className="flex-1 resize-none bg-[#F0F3F8] text-[#071D36] placeholder-[#a0aab4] text-sm px-4 py-2.5 rounded-xl border border-transparent focus:border-[#2687B4] focus:ring-1 focus:ring-[#DCECF7] outline-none transition-all max-h-28"
             style={{ lineHeight: '1.5' }}

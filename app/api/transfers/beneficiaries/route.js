@@ -38,7 +38,7 @@ export async function POST(request) {
 
     const body = await request.json().catch(() => ({}));
     const { nickname, recipientName, recipientType, bankName, accountNumber,
-            sortCode, iban, bic, currencyCode, countryCode, veltrixAccountId } = body;
+            sortCode, iban, bic, currencyCode, countryCode, SORELOAccountId } = body;
 
     if (!nickname?.trim())       return NextResponse.json({ error: 'Nickname required' }, { status: 400 });
     if (!recipientName?.trim())  return NextResponse.json({ error: 'Recipient name required' }, { status: 400 });
@@ -58,7 +58,7 @@ export async function POST(request) {
         bic:                bic || null,
         currency_code:      currencyCode,
         country_code:       countryCode || null,
-        veltrix_account_id: veltrixAccountId || null,
+        SORELO_account_id: SORELOAccountId || null,
       })
       .select('*')
       .single();
