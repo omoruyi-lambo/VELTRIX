@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import PageHeader from '@/components/dashboard/PageHeader';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import Link from 'next/link';
+import { INTERNATIONAL_DESTINATIONS, validateIban, validateSwift } from '@/lib/internationalTransfers';
 
 const CURRENCIES = ['GBP','USD','EUR','CAD','CHF','NGN','AUD','SGD'];
 const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$' };
@@ -51,12 +52,19 @@ export default function TransfersPage() {
     recipientCountry:       '',
     recipientIban:          '',
     recipientBic:           '',
+    recipientCountryCode:   '',
+    recipientRoutingCode:   '',
+    recipientBankAddress:   '',
   });
 
   const [newBenef, setNewBenef] = useState({
     nickname:'', recipientName:'', bankName:'', accountNumber:'',
     iban:'', bic:'', currencyCode:'GBP', countryCode:'',
   });
+
+  const [bankLookup, setBankLookup] = useState(null);
+  const [bankLookupLoading, setBankLookupLoading] = useState(false);
+  const [submissionIdempotencyKey, setSubmissionIdempotencyKey] = useState('');
 
   const getToken = useCallback(async () => {
     const sb = getSupabaseBrowserClient();
@@ -162,6 +170,27 @@ export default function TransfersPage() {
     finally { setLookingUp(false); }
   }, [recipientNumber, getToken]);
 
+  const handleBankLookup = useCallback(async () => {
+    if (!form.recipientCountryCode) return;
+    setBankLookupLoading(true);
+    setBankLookup(null);
+    try {
+      const tok = await getToken();
+      const response = await fetch('/api/transfers/bank-lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+        body: JSON.stringify({ countryCode: form.recipientCountryCode, bic: form.recipientBic, iban: form.recipientIban, routingCode: form.recipientRoutingCode }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Bank lookup failed.');
+      setBankLookup(data);
+    } catch (lookupError) {
+      setBankLookup({ status: 'provider_error', bank: null, message: lookupError.message });
+    } finally {
+      setBankLookupLoading(false);
+    }
+  }, [form.recipientCountryCode, form.recipientBic, form.recipientIban, form.recipientRoutingCode, getToken]);
+
   const setF = (key) => (e) => { setForm(f => ({ ...f, [key]: e.target.value })); setError(''); };
   const sender   = accounts.find(a => a.id === form.senderAccountId);
   const bal      = balances[form.senderAccountId];
@@ -264,6 +293,8 @@ export default function TransfersPage() {
       </div>
     );
   }
+
+  const destination = INTERNATIONAL_DESTINATIONS[form.recipientCountryCode];
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -588,6 +619,13 @@ export default function TransfersPage() {
             <Link href="/dashboard/transactions"
               className="flex-1 flex items-center justify-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold py-3 rounded-xl text-sm transition-colors">
               View History <i className="fa-solid fa-arrow-right text-xs" />
+            </Link>
+          </div>
+
+          {/* Tracking link */}
+          <div>
+            <Link href={`/dashboard/transfers/${result.transferId}`} className="flex-1 flex items-center justify-center gap-2 bg-[#2687B4] hover:bg-[#1f6fa0] text-white font-semibold py-3 rounded-xl text-sm transition-colors">
+              Track Transfer <i className="fa-solid fa-location-dot text-xs" />
             </Link>
           </div>
         </div>

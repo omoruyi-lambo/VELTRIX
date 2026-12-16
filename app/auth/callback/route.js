@@ -1,5 +1,7 @@
 ﻿import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { sendSoreloEmail } from '@/lib/email/resendService';
+import { welcomeTemplate } from '@/lib/email/templates';
 
 /**
  * Supabase authentication callback handler.
@@ -62,6 +64,23 @@ export async function GET(request) {
 
   if (!session) {
     return NextResponse.redirect(`${origin}/login?error=no_session`);
+  }
+
+  // Send welcome email after successful signup
+  if (type === 'signup' && session.user?.email) {
+    const name = [session.user.user_metadata?.first_name, session.user.user_metadata?.last_name].filter(Boolean).join(' ');
+    try {
+      await sendSoreloEmail({
+        to: session.user.email,
+        subject: 'Welcome to SORELO',
+        html: welcomeTemplate({ name }),
+        text: `Welcome to SORELO${name ? `, ${name}` : ''}. Your account is verified and active.`,
+        category: 'welcome',
+        relatedId: session.user.id,
+      });
+    } catch (emailError) {
+      console.error('[SORELO] Welcome email failed:', emailError.message);
+    }
   }
 
   // Determine destination

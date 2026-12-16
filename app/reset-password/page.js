@@ -88,6 +88,20 @@ export default function ResetPasswordPage() {
     } finally {
       setLoading(false);
     }
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (token) {
+        await fetch('/api/emails/security', {
+          method: 'POST',
+          headers: { 'Content-Type':'application/json', Authorization:`Bearer ${token}` },
+          body: JSON.stringify({ event:'password_changed' }),
+        });
+      }
+    } catch {
+      // Password success must not be rolled back by notification failure.
+    }
   };
 
   return (

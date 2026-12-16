@@ -96,6 +96,29 @@ function TransferDetail({ txn, userId, onClose }) {
     { label: 'Date',               value: formatDate(txn.initiated_at) },
   ];
 
+  const handleReceipt = async (mode = 'download') => {
+    const supabase = getSupabaseBrowserClient();
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    const response = await fetch(`/api/receipts/${txn.id}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new Error('Receipt could not be retrieved.');
+    const blob = await response.blob();
+    const file = new File([blob], `SORELO-Receipt-${txn.reference}.pdf`, { type: 'application/pdf' });
+
+    if (mode === 'share' && navigator.share) {
+      if (navigator.canShare && !navigator.canShare({ files: [file] })) throw new Error('File sharing is unavailable on this device.');
+      await navigator.share({ title: `SORELO receipt ${txn.reference}`, text: `${txn.transfer_type} receipt — ${txn.status}`, files: [file] });
+      return;
+    }
+
+    const url = URL.createObjectURL(file);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = file.name;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4">
       <div className="bg-white rounded-2xl border border-[#e4e9f0] w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl">
@@ -112,6 +135,22 @@ function TransferDetail({ txn, userId, onClose }) {
               <span className="text-xs font-semibold text-[#071D36] text-right break-all">{value}</span>
             </div>
           ))}
+        </div>
+
+        {/* Receipt download / share */}
+        <div className="px-6 py-4 border-t border-[#f0f3f8] flex flex-col gap-4">
+          <button
+            onClick={() => handleReceipt('download')}
+            className="inline-flex items-center justify-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors"
+          >
+            <i className="fa-solid fa-file-pdf text-xs" /> Download Receipt
+          </button>
+          <button
+            onClick={() => handleReceipt('share')}
+            className="inline-flex items-center justify-center gap-2 bg-[#F0F3F8] hover:bg-[#e4e9f0] text-[#071D36] font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors"
+          >
+            <i className="fa-solid fa-share-nodes text-xs" /> Share Receipt
+          </button>
         </div>
       </div>
     </div>

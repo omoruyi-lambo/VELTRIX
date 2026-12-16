@@ -7,12 +7,22 @@ import {
   getSimBalance,
 } from '@/lib/db/simTransfers';
 import { generateIdempotencyKey } from '@/lib/db/idempotency';
+import { ensureTransactionReceipt } from '@/lib/receipts';
+import { INTERNATIONAL_DESTINATIONS, validateIban, validateSwift } from '@/lib/internationalTransfers';
+import { sendSoreloEmail } from '@/lib/email/resendService';
+import { transactionTemplate } from '@/lib/email/templates';
 
 async function getUser(supabase, request) {
   const token = (request.headers.get('authorization') || '').replace('Bearer ', '');
   if (!token) return null;
   const { data: { user }, error } = await supabase.auth.getUser(token);
   return error ? null : user;
+}
+
+async function ensureReceiptForTransfer(supabase, transferId) {
+  if (!transferId) return null;
+  const { data: transfer } = await supabase.from('sim_transfers').select('id, reference').eq('id', transferId).maybeSingle();
+  return transfer ? ensureTransactionReceipt(supabase, transfer) : null;
 }
 
 /** GET /api/transfers */
@@ -56,6 +66,10 @@ export async function POST(request) {
       recipientCountry,
       recipientIban,
       recipientBic,
+      recipientRoutingCode,
+      recipientBankAddress,
+      recipientBankCountry,
+      bankIdentification,
       idempotencyKey,
     } = body;
 
@@ -115,11 +129,42 @@ export async function POST(request) {
         idempotencyKey: iKey,
       });
 
+      // Ensure receipt is created for the transfer
+      await ensureReceiptForTransfer(supabase, result.transferId);
+
+      await sendCommittedTransferEmail(supabase, result.transferId, 'internal');
+
       return NextResponse.json(result);
     }
 
     // International
     if (!recipientName?.trim()) return NextResponse.json({ error: 'recipientName required' }, { status: 400 });
+
+    // Validate recipient's IBAN and BIC if provided
+    if (recipientIban && !validateIban(recipientIban)) {
+      return NextResponse.json({ error: 'Invalid IBAN format' }, { status: 400 });
+    }
+    if (recipientBic && !validateSwift(recipientBic)) {
+      return NextResponse.json({ error: 'Invalid BIC/SWIFT format' }, { status: 400 });
+    }
+
+    const destinationEntry = Object.entries(INTERNATIONAL_DESTINATIONS).find(([code, config]) =>
+      code === recipientBankCountry || code === recipientCountry || config.name === recipientCountry
+    );
+    const destinationConfig = destinationEntry?.[1];
+    if (!destinationConfig) return NextResponse.json({ error: 'Unsupported destination country' }, { status: 400 });
+    if (destinationCurrency !== destinationConfig.currency) {
+      return NextResponse.json({ error: `Destination currency must be ${destinationConfig.currency}` }, { status: 400 });
+    }
+    if (destinationConfig.iban && !validateIban(recipientIban)) {
+      return NextResponse.json({ error: 'A valid recipient IBAN is required' }, { status: 400 });
+    }
+    if (destinationConfig.swiftRequired && !validateSwift(recipientBic)) {
+      return NextResponse.json({ error: 'A valid SWIFT/BIC is required' }, { status: 400 });
+    }
+    if (destinationConfig.routingRequired && !recipientRoutingCode?.trim()) {
+      return NextResponse.json({ error: `${destinationConfig.routingLabel} is required` }, { status: 400 });
+    }
 
     const result = await executeInternationalSimTransfer({
       senderUserId:          user.id,
@@ -129,9 +174,13 @@ export async function POST(request) {
       recipientName:         recipientName.trim(),
       recipientAccountNumber: recipientAccountNumber || null,
       recipientBankName:     recipientBankName || null,
-      recipientCountry:      recipientCountry || null,
+      recipientCountry:      destinationEntry?.[1]?.name || recipientCountry || null,
       recipientIban:         recipientIban || null,
       recipientBic:          recipientBic || null,
+      recipientRoutingCode:  recipientRoutingCode || null,
+      recipientBankAddress:  recipientBankAddress || null,
+      recipientBankCountry:  destinationEntry?.[0] || recipientBankCountry || null,
+      bankIdentification:    bankIdentification || null,
       destinationCurrency:   destinationCurrency || senderAccount.currency_code,
       description,
       transferReference,
@@ -139,11 +188,37 @@ export async function POST(request) {
       idempotencyKey: iKey,
     });
 
+    // Ensure receipt is created for the transfer
+    await ensureReceiptForTransfer(supabase, result.transferId);
+
+    await sendCommittedTransferEmail(supabase, result.transferId, 'international');
+
     return NextResponse.json(result);
   } catch (err) {
     if (err.message.toLowerCase().includes('insufficient')) {
       return NextResponse.json({ error: err.message }, { status: 422 });
     }
     return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+
+async function sendCommittedTransferEmail(supabase, transferId, type) {
+  try {
+    const { data: transfer } = await supabase.from('sim_transfers').select('*').eq('id', transferId).maybeSingle();
+    if (!transfer || transfer.status !== 'completed') return;
+
+    const { data: profile } = await supabase.from('profiles').select('first_name,last_name').eq('id', transfer.sender_user_id).maybeSingle();
+    const senderAuth = await supabase.auth.admin.getUserById(transfer.sender_user_id);
+    const senderEmail = senderAuth?.data?.user?.email;
+    if (!senderEmail) return;
+
+    const name = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || 'Customer';
+    const amount = (transfer.debit_amount_minor / 100).toLocaleString('en-GB', { minimumFractionDigits:2, maximumFractionDigits:2 });
+    const html = transactionTemplate({ name, title:type === 'international' ? 'International transfer completed (simulation)' : 'Transfer completed', reference:transfer.reference,
+      amount, currency:transfer.sender_currency, date:new Date(transfer.initiated_at).toLocaleString('en-GB'), status:'Completed', type:transfer.transfer_type, recipient:transfer.recipient_name });
+    await sendSoreloEmail({ to:senderEmail, subject:`SORELO ${type === 'international' ? 'international transfer' : 'transfer'} — ${transfer.reference}`, html,
+      text:`${transfer.reference}: ${amount} ${transfer.sender_currency}, status completed.`, category:`${type}_transaction`, relatedId:transfer.id });
+  } catch (emailError) {
+    console.error('[SORELO] Transaction email failed:', emailError.message);
   }
 }
