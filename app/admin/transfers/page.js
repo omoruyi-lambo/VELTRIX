@@ -52,15 +52,12 @@ export default function AdminTransfersPage() {
   }, []);
 
   const loadTransfers = useCallback(async () => {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) { setLoading(false); return; }
-    const { data } = await supabase
-      .from('sim_transfers')
-      .select('*')
-      .order('initiated_at', { ascending: false });
-    setTransfers(data || []);
+    const tok = await getToken();
+    const response = await fetch('/api/admin/transfers', { headers: { Authorization: `Bearer ${tok}` } });
+    const result = await response.json();
+    setTransfers(response.ok ? (result.transfers || []) : []);
     setLoading(false);
-  }, []);
+  }, [getToken]);
 
   useEffect(() => {
     loadTransfers();
@@ -91,14 +88,22 @@ export default function AdminTransfersPage() {
   const handleSaveNote = async () => {
     if (!selected || !adminNote.trim()) return;
     setSavingNote(true);
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      await supabase.from('sim_transfers').update({ admin_note: adminNote.trim() }).eq('id', selected.id);
+    try {
+      const response = await fetch('/api/admin/transfers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ transferId: selected.id, adminNote: adminNote.trim() }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to save note');
       setSelected(prev => ({ ...prev, admin_note: adminNote.trim() }));
       await loadTransfers();
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setSavingNote(false);
+      setAdminNote('');
     }
-    setSavingNote(false);
-    setAdminNote('');
   };
 
   const filtered = transfers.filter(t => {

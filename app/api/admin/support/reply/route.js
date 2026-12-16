@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
+import { verifySoreloAdmin } from '@/lib/adminAuthorization';
 
 /**
  * POST /api/admin/support/reply
@@ -9,11 +10,11 @@ import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
  */
 export async function POST(request) {
   try {
-    const supabase   = getSupabaseServiceClient();
-    const authHeader = (request.headers.get('authorization') || '').replace('Bearer ', '').trim();
-
-    const { data: { user }, error: authErr } = await supabase.auth.getUser(authHeader);
-    if (authErr || !user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    const auth = await verifySoreloAdmin(request);
+    if (!auth) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (auth.role === 'agent') return NextResponse.json({ error: 'Support agents are not permitted to use this administrative reply endpoint' }, { status: 403 });
+    const supabase = auth.supabase;
+    const user = auth.user;
 
     const body = await request.json().catch(() => ({}));
     const { conversationId, message, updateStatus } = body;
@@ -72,11 +73,9 @@ export async function POST(request) {
  */
 export async function PATCH(request) {
   try {
-    const supabase   = getSupabaseServiceClient();
-    const authHeader = (request.headers.get('authorization') || '').replace('Bearer ', '').trim();
-
-    const { data: { user }, error: authErr } = await supabase.auth.getUser(authHeader);
-    if (authErr || !user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    const auth = await verifySoreloAdmin(request);
+    if (!auth) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const supabase = auth.supabase;
 
     const body = await request.json().catch(() => ({}));
     const { conversationId, action } = body;

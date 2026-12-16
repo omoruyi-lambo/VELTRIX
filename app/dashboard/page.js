@@ -52,6 +52,8 @@ export default function DashboardPage() {
   const [transfers,     setTransfers]     = useState([]);
   const [simBalances,   setSimBalances]   = useState({});
   const [loading,       setLoading]       = useState(true);
+  const [balanceVisible, setBalanceVisible] = useState(true);
+  const [copiedAccount, setCopiedAccount] = useState('');
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -125,11 +127,6 @@ export default function DashboardPage() {
 
       {/* ── Welcome banner ── */}
       <div className="bg-[#071D36] rounded-2xl p-6 sm:p-8 relative overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-[0.03]"
-          style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '28px 28px' }}
-          aria-hidden="true"
-        />
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-1">{formatDate()}</p>
@@ -202,13 +199,24 @@ export default function DashboardPage() {
                       {acc.status.charAt(0).toUpperCase() + acc.status.slice(1)}
                     </span>
                   </div>
-                  <p className="text-sm font-mono text-[#52657A] mb-3 tracking-widest">
-                    {acc.account_number || acc.account_reference || '•••• •••• ••••'}
-                  </p>
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <p className="truncate text-sm font-mono tracking-widest text-[#52657A]">
+                      {acc.account_number || acc.account_reference || 'Account pending'}
+                    </p>
+                    {acc.account_number && (
+                      <button type="button" aria-label="Copy account number" onClick={async () => {
+                        await navigator.clipboard?.writeText(acc.account_number);
+                        setCopiedAccount(acc.id);
+                        setTimeout(() => setCopiedAccount(''), 1500);
+                      }} className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[#F5F7FA] text-[#52657A] hover:text-[#14283D]">
+                        <i className={`fa-solid ${copiedAccount === acc.id ? 'fa-check text-green-600' : 'fa-copy'} text-xs`} />
+                      </button>
+                    )}
+                  </div>
                   {bal !== null && bal !== undefined ? (
                     <div className="bg-[#F0F3F8] rounded-xl px-3 py-2 mb-3">
                       <p className="text-[10px] text-[#52657A] uppercase tracking-wider">Balance</p>
-                      <p className="text-sm font-bold text-[#071D36]">{formatMinor(bal, acc.currency_code)}</p>
+                      <p className="text-sm font-bold text-[#071D36]">{balanceVisible ? formatMinor(bal, acc.currency_code) : '••••••'}</p>
                     </div>
                   ) : null}
                   <Link href="/dashboard/accounts" className="text-xs font-semibold text-[#2687B4] hover:text-[#1a6a9a] transition-colors flex items-center gap-1">
@@ -301,12 +309,7 @@ export default function DashboardPage() {
       </div>
 
       {/* ── Investment teaser ── */}
-      <div className="bg-[#071D36] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center gap-6 relative overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-[0.03]"
-          style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '24px 24px' }}
-          aria-hidden="true"
-        />
+      <div className="bg-[#14283D] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center gap-6 relative overflow-hidden">
         <div className="relative z-10 flex-1">
           <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-2">SORELO Investments</p>
           <h3 className="text-xl font-bold text-white mb-2">Grow Your Wealth with Confidence</h3>

@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
+import { verifySoreloAdmin } from '@/lib/adminAuthorization';
 
 /**
  * GET /api/admin/accounts/list
@@ -8,11 +9,9 @@ import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
  */
 export async function GET(request) {
   try {
-    const supabase   = getSupabaseServiceClient();
-    const authHeader = (request.headers.get('authorization') || '').replace('Bearer ', '').trim();
-
-    const { data: { user }, error: authErr } = await supabase.auth.getUser(authHeader);
-    if (authErr || !user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    const auth = await verifySoreloAdmin(request);
+    if (!auth) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const supabase = auth.supabase;
 
     const { searchParams } = new URL(request.url);
     const q = (searchParams.get('q') || '').trim().toLowerCase();

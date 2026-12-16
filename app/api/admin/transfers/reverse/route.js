@@ -1,16 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 import { reverseSimTransfer } from '@/lib/db/simTransfers';
+import { verifySoreloAdmin } from '@/lib/adminAuthorization';
 
 async function verifyAdmin(supabase, token) {
-  const { data: { user }, error } = await supabase.auth.getUser(token);
-  if (error || !user) return null;
-  const { data: member } = await supabase
-    .from('institution_members').select('role, institution_id, status')
-    .eq('user_id', user.id).in('role', ['admin','operations'])
-    .eq('status', 'active').maybeSingle();
-  if (!member) return null;
-  return { user, member };
+  const ownerRequest = new Request('http://sorelo.local', { headers: { Authorization: `Bearer ${token}` } });
+  const auth = await verifySoreloAdmin(ownerRequest);
+  if (!auth || auth.role === 'agent') return null;
+  return { user: auth.user, member: auth };
 }
 
 /**

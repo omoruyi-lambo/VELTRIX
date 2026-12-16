@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
+import { verifySoreloAdmin } from '@/lib/adminAuthorization';
 
 /**
  * POST /api/admin/accounts/provision-all
@@ -15,11 +16,10 @@ import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
  */
 export async function POST(request) {
   try {
-    const supabase   = getSupabaseServiceClient();
-    const authHeader = (request.headers.get('authorization') || '').replace('Bearer ', '').trim();
-
-    const { data: { user: adminUser }, error: authErr } = await supabase.auth.getUser(authHeader);
-    if (authErr || !adminUser) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    const auth = await verifySoreloAdmin(request);
+    if (!auth) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (auth.role === 'agent') return NextResponse.json({ error: 'Support agents cannot provision accounts' }, { status: 403 });
+    const supabase = auth.supabase;
 
     // ── Step 1: Ensure institution exists ─────────────────────────────────
     let institutionId = null;

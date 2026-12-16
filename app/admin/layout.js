@@ -10,20 +10,26 @@ const NAV = [
   {
     section: 'OVERVIEW',
     items: [
+      { label: 'Overview',            href: '/admin/overview',    icon: 'fa-solid fa-chart-simple' },
       { label: 'Balance Management', href: '/admin/balance',      icon: 'fa-solid fa-scale-balanced' },
-      { label: 'All Customers',      href: '/admin/accounts',     icon: 'fa-solid fa-users' },
+    ],
+  },
+  {
+    section: 'CUSTOMERS',
+    items: [
+      { label: 'Customers',          href: '/admin/accounts',     icon: 'fa-solid fa-users' },
       { label: 'Customer Accounts',  href: '/admin/verification', icon: 'fa-solid fa-user-check' },
       { label: 'Adjustment History', href: '/admin/customers',    icon: 'fa-solid fa-clock-rotate-left' },
     ],
   },
   {
-    section: 'TRANSFERS',
+    section: 'OPERATIONS',
     items: [
       { label: 'All Transfers', href: '/admin/transfers', icon: 'fa-solid fa-arrow-right-arrow-left' },
     ],
   },
   {
-    section: 'AI & SUPPORT',
+    section: 'SUPPORT',
     items: [
       { label: 'AI Settings',    href: '/admin/ai',      icon: 'fa-solid fa-robot' },
       { label: 'Support Inbox',  href: '/admin/support', icon: 'fa-solid fa-headset' },
@@ -36,6 +42,7 @@ export default function AdminLayout({ children }) {
   const pathname = usePathname();
   const [admin,   setAdmin]   = useState(null);
   const [loading, setLoading] = useState(true);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -177,9 +184,31 @@ export default function AdminLayout({ children }) {
         </div>
       </div>
 
+      {/* Mobile sidebar */}
+      {mobileOpen && <button aria-label="Close admin menu" className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setMobileOpen(false)} />}
+      <div className={`fixed left-0 top-0 z-50 h-full w-72 bg-[#14283D] transform transition-transform lg:hidden ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="flex h-16 items-center justify-between px-5 border-b border-white/10">
+          <span className="font-bold text-white">SORELO Admin</span>
+          <button aria-label="Close menu" onClick={() => setMobileOpen(false)} className="text-white/70"><i className="fa-solid fa-xmark" /></button>
+        </div>
+        <nav className="p-3 space-y-5 overflow-y-auto h-[calc(100%-4rem)]">
+          {NAV.map(group => (
+            <div key={group.section}>
+              <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-white/30">{group.section}</p>
+              {group.items.map(item => (
+                <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className={`mb-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${pathname === item.href ? 'bg-[#3B82A0] text-white' : 'text-white/65 hover:bg-white/8 hover:text-white'}`}>
+                  <i className={`${item.icon} w-4 text-center`} />{item.label}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </div>
+
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header className="h-14 bg-white border-b border-[#e4e9f0] flex items-center px-5 gap-4 flex-shrink-0">
+          <button type="button" aria-label="Open admin menu" onClick={() => setMobileOpen(true)} className="lg:hidden text-[#52657A]"><i className="fa-solid fa-bars" /></button>
           <div className="flex-1">
             <p className="text-xs text-[#52657A]">
               <span className="font-semibold text-[#071D36]">SORELO</span>

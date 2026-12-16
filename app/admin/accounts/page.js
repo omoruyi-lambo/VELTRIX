@@ -11,6 +11,7 @@ const badge = s => ({active:'bg-green-50 text-green-700 border-green-200',pendin
 
 export default function AdminAccountsPage() {
   const [accounts,     setAccounts]     = useState([]);
+  const [registeredCustomers, setRegisteredCustomers] = useState([]);
   const [loading,      setLoading]      = useState(true);
   const [search,       setSearch]       = useState('');
   const [selected,     setSelected]     = useState(null);
@@ -34,6 +35,12 @@ export default function AdminAccountsPage() {
       });
       const d = await r.json();
       setAccounts(d.accounts || []);
+
+      const customerResponse = await fetch(`/api/admin/customers?q=${encodeURIComponent(q)}&pageSize=100`, {
+        headers: { Authorization: `Bearer ${tok}` },
+      });
+      const customerData = await customerResponse.json();
+      setRegisteredCustomers(customerData.customers || []);
     } catch { setAccounts([]); }
     setLoading(false);
   }, [getToken]);
@@ -48,7 +55,7 @@ export default function AdminAccountsPage() {
       const tok = await getToken();
       const r = await fetch('/api/admin/accounts/provision', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
-        body: JSON.stringify({ userId: acc.user_id }),
+        body: JSON.stringify({ userId: acc.user_id || acc.id }),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
@@ -81,9 +88,9 @@ export default function AdminAccountsPage() {
     setProvisioningAll(false);
   }, [getToken, load, search]);
 
-  const noAcct  = accounts.filter(a => !a.account_number);
+  const noAcct  = registeredCustomers.filter(customer => customer.accounts.length === 0);
   const hasAcct = accounts.filter(a => a.account_number);
-  const getName = a => a.account_holder || `${a.profile?.first_name||''} ${a.profile?.last_name||''}`.trim() || 'Customer';
+  const getName = a => a.name || a.account_holder || `${a.profile?.first_name||''} ${a.profile?.last_name||''}`.trim() || 'Customer';
   const getBal  = a => { const b = a.sim_balance; return b?.balance_minor ?? null; };
 
   return (
@@ -91,7 +98,7 @@ export default function AdminAccountsPage() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-[#071D36]">Customer Accounts</h1>
-          <p className="text-sm text-[#52657A] mt-0.5">{loading ? 'Loading…' : `${accounts.length} total · ${noAcct.length} need provisioning`}</p>
+          <p className="text-sm text-[#52657A] mt-0.5">{loading ? 'Loading…' : `${registeredCustomers.length} registered customers · ${accounts.length} accounts · ${noAcct.length} need provisioning`}</p>
         </div>
         <Link href="/admin/balance" className="inline-flex items-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors">
           <i className="fa-solid fa-scale-balanced text-xs" /> Balance Management
@@ -142,7 +149,7 @@ export default function AdminAccountsPage() {
             <div key={acc.id} className="flex items-center justify-between gap-3 bg-white rounded-xl px-4 py-3 border border-amber-200">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#071D36] truncate">{getName(acc)}</p>
-                <p className="text-xs text-[#52657A]">Registered {fmtDate(acc.created_at)}</p>
+                <p className="text-xs text-[#52657A]">Registered {fmtDate(acc.registeredAt || acc.created_at)}</p>
               </div>
               <div className="flex items-center gap-3">
                 {provMsg[acc.id] && <span className={`text-xs font-medium ${provMsg[acc.id].startsWith('✓') ? 'text-green-600' : 'text-red-600'}`}>{provMsg[acc.id]}</span>}

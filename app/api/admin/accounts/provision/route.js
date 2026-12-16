@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
+import { verifySoreloAdmin } from '@/lib/adminAuthorization';
 
 /**
  * POST /api/admin/accounts/provision
@@ -9,12 +10,10 @@ import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
  */
 export async function POST(request) {
   try {
-    const supabase = getSupabaseServiceClient();
-
-    // Verify requesting user is admin
-    const authHeader = (request.headers.get('authorization') || '').replace('Bearer ', '').trim();
-    const { data: { user: adminUser }, error: authError } = await supabase.auth.getUser(authHeader);
-    if (authError || !adminUser) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    const auth = await verifySoreloAdmin(request);
+    if (!auth) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (auth.role === 'agent') return NextResponse.json({ error: 'Support agents cannot provision accounts' }, { status: 403 });
+    const supabase = auth.supabase;
 
     const body = await request.json().catch(() => ({}));
     const { userId, userEmail } = body;
