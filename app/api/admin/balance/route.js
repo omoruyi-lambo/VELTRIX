@@ -35,6 +35,9 @@ async function verifyAdmin(supabase, token) {
 
   if (agent) return { user, role: 'agent', institutionId: null };
 
+  const ownerEmails = (process.env.ADMIN_EMAILS || 'isaiahomoruyi4@gmail.com').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+  if (ownerEmails.includes(user.email?.toLowerCase())) return { user, role: 'admin', institutionId: null };
+
   return null;
 }
 

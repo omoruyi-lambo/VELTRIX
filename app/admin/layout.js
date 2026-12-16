@@ -35,6 +35,12 @@ const NAV = [
       { label: 'Support Inbox',  href: '/admin/support', icon: 'fa-solid fa-headset' },
     ],
   },
+  {
+    section: 'ADMIN',
+    items: [
+      { label: 'Admin Management', href: '/admin/management', icon: 'fa-solid fa-user-shield' },
+    ],
+  },
 ];
 
 export default function AdminLayout({ children }) {
@@ -74,7 +80,7 @@ export default function AdminLayout({ children }) {
         .from('institution_members')
         .select('role, institution_id, status')
         .eq('user_id', session.user.id)
-        .in('role', ['admin','operations','compliance','approver'])
+        .in('role', ['super_admin','admin','operations','compliance','approver'])
         .eq('status', 'active')
         .maybeSingle();
 

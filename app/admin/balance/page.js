@@ -36,6 +36,7 @@ export default function AdminBalancePage() {
   const [approving,       setApproving]       = useState(false);
   const [result,          setResult]          = useState(null);
   const [error,           setError]           = useState('');
+  const [idempotencyKey,  setIdempotencyKey]  = useState('');
   const searchTimer = useRef(null);
 
   const getToken = useCallback(async () => {
@@ -82,13 +83,20 @@ export default function AdminBalancePage() {
   const newBal      = operation === 'credit' ? prevBal + amountMinor : prevBal - amountMinor;
   const requiresApproval = amountMinor >= THRESHOLD;
 
-  const handleSubmitAdjustment = async () => {
+  const handleSubmitAdjustment = () => {
     if (!amountMinor || amountMinor <= 0) { setError('Enter a valid amount.'); return; }
     if (!reason.trim()) { setError('A reason is required.'); return; }
-    setSubmitting(true); setError('');
+    if (operation === 'debit' && newBal < 0) { setError('Insufficient available balance.'); return; }
+    setIdempotencyKey(prev => prev || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `adj-${Date.now()}`));
+    setPendingAdj({ reference: 'Pending confirmation', requiresApproval: false });
+    setStep(STEPS.confirm);
+  };
+
+  const handleApprove = async () => {
+    setApproving(true); setError('');
     try {
       const tok = await getToken();
-      const r   = await fetch('/api/admin/balance', {
+      const r = await fetch('/api/admin/balance-adjustments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
         body: JSON.stringify({
@@ -98,28 +106,20 @@ export default function AdminBalancePage() {
           currencyCode: accountDetail.currency_code,
           reason: reason.trim(),
           adminRef: adminRef.trim() || undefined,
+          idempotencyKey,
         }),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
-      setPendingAdj(d);
-      setStep(STEPS.confirm);
-    } catch (e) { setError(e.message); }
-    finally { setSubmitting(false); }
-  };
-
-  const handleApprove = async () => {
-    setApproving(true); setError('');
-    try {
-      const tok = await getToken();
-      const r   = await fetch('/api/admin/balance', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
-        body: JSON.stringify({ adjustmentId: pendingAdj.adjustmentId, action: 'approve', note: approveNote }),
+      setResult({
+        ...d,
+        operation,
+        amountMinor,
+        currency: accountDetail.currency_code,
+        accountHolder: accountDetail.account_holder,
+        accountNumber: accountDetail.account_number || accountDetail.account_reference,
+        reference: d.reference,
       });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error);
-      setResult({ ...d, operation, amountMinor, currency: accountDetail.currency_code, accountHolder: pendingAdj.accountHolder, accountNumber: pendingAdj.accountNumber, reference: pendingAdj.reference });
       setStep(STEPS.result);
     } catch (e) { setError(e.message); }
     finally { setApproving(false); }
@@ -128,7 +128,7 @@ export default function AdminBalancePage() {
   const reset = () => {
     setStep(STEPS.search); setSearchQuery(''); setSearchResults([]); setSelectedAccount(null);
     setAccountDetail(null); setOperation('credit'); setAmountDisplay(''); setReason('');
-    setAdminRef(''); setPendingAdj(null); setApproveNote(''); setResult(null); setError('');
+    setAdminRef(''); setPendingAdj(null); setApproveNote(''); setResult(null); setError(''); setIdempotencyKey('');
   };
 
   const inputCls = 'w-full rounded-xl border border-[#dce3ec] text-sm text-[#071D36] placeholder-[#a0aab4] px-4 py-3 outline-none focus:border-[#2687B4] focus:ring-2 focus:ring-[#DCECF7] transition-all bg-white';
