@@ -44,7 +44,8 @@ export async function GET(request, { params }) {
     return new Response(pdf, {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `inline; filename="${filename}"`,
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Content-Length': String(pdf.length),
         'Cache-Control': 'private, no-store',
         'X-Receipt-Reference': receiptReference,
       },

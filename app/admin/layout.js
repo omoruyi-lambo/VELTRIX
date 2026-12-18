@@ -1,5 +1,6 @@
 ﻿'use client';
 
+/* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Image from 'next/image';
@@ -12,6 +13,7 @@ const NAV = [
     items: [
       { label: 'Overview', href: '/admin/overview', icon: 'fa-solid fa-chart-simple' },
       { label: 'Balance Management', href: '/admin/balance',      icon: 'fa-solid fa-scale-balanced' },
+      { label: 'Deposit Requests', href: '/admin/deposits', icon: 'fa-solid fa-money-bill-transfer' },
     ],
   },
   {
@@ -63,7 +65,6 @@ export default function AdminLayout({ children }) {
   })).filter(group => group.items.length > 0);
 
   // Auth is verified server-side by /api/admin/session before showing admin routes.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) { setLoading(false); return; }

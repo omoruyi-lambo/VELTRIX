@@ -78,6 +78,8 @@ function TransferRow({ txn, userId, onClick }) {
 function TransferDetail({ txn, userId, onClose }) {
   const isSender = txn.sender_user_id === userId;
   const isAdjustment = txn.transfer_type === 'adjustment';
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptError, setReceiptError] = useState('');
 
   const rows = isAdjustment ? [
     { label: 'Reference', value: txn.reference },
@@ -109,26 +111,26 @@ function TransferDetail({ txn, userId, onClose }) {
   ];
 
   const handleReceipt = async (mode = 'download') => {
-    const supabase = getSupabaseBrowserClient();
-    const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData?.session?.access_token;
-    const response = await fetch(`/api/receipts/${txn.id}`, { headers: { Authorization: `Bearer ${token}` } });
-    if (!response.ok) throw new Error('Receipt could not be retrieved.');
-    const blob = await response.blob();
-    const file = new File([blob], `SORELO-Receipt-${txn.reference}.pdf`, { type: 'application/pdf' });
-
-    if (mode === 'share' && navigator.share) {
-      if (navigator.canShare && !navigator.canShare({ files: [file] })) throw new Error('File sharing is unavailable on this device.');
-      await navigator.share({ title: `SORELO receipt ${txn.reference}`, text: `${txn.transfer_type} receipt — ${txn.status}`, files: [file] });
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = file.name;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    setReceiptBusy(true); setReceiptError('');
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const response = await fetch(`/api/receipts/${txn.id}`, { headers: { Authorization: `Bearer ${sessionData?.session?.access_token}` } });
+      if (!response.ok) throw new Error('Receipt could not be retrieved.');
+      const file = new File([await response.blob()], `SORELO-Receipt-${txn.reference}.pdf`, { type: 'application/pdf' });
+      if (mode === 'share' && navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+        await navigator.share({ title: `SORELO receipt ${txn.reference}`, text: `${txn.transfer_type} receipt — ${txn.status}`, files: [file] });
+        return;
+      }
+      if (mode === 'share') {
+        const text = encodeURIComponent(`SORELO simulated receipt ${txn.reference} — ${txn.status}. The PDF will be downloaded on this device.`);
+        window.open(`https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
+        setReceiptError('WhatsApp opened. File sharing is unavailable here, so the PDF was downloaded instead.');
+      }
+      const url = URL.createObjectURL(file); const anchor = document.createElement('a'); anchor.href = url; anchor.download = file.name; document.body.appendChild(anchor); anchor.click(); anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      if (error?.name !== 'AbortError') setReceiptError(error.message || 'Receipt action failed.');
+    } finally { setReceiptBusy(false); }
   };
 
   return (
@@ -151,13 +153,15 @@ function TransferDetail({ txn, userId, onClose }) {
 
         {/* Receipt download / share */}
         {txn.transfer_type !== 'adjustment' && <div className="px-6 py-4 border-t border-[#f0f3f8] flex flex-col gap-4">
+          {receiptError && <p className="rounded-lg bg-[#f4fbfd] p-3 text-xs text-[#263B50]">{receiptError}</p>}
           <button
+            disabled={receiptBusy}
             onClick={() => handleReceipt('download')}
             className="inline-flex items-center justify-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors"
           >
             <i className="fa-solid fa-file-pdf text-xs" /> Download Receipt
           </button>
-          <button
+          <button disabled={receiptBusy}
             onClick={() => handleReceipt('share')}
             className="inline-flex items-center justify-center gap-2 bg-[#F0F3F8] hover:bg-[#e4e9f0] text-[#071D36] font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors"
           >
