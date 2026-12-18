@@ -7,6 +7,10 @@ ALTER TABLE public.sim_transfers
   ADD COLUMN IF NOT EXISTS fx_retrieved_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS fx_rate_published_at TIMESTAMPTZ;
 
+-- The server persists the immutable FX snapshot immediately after the atomic RPC.
+GRANT UPDATE (fx_provider, fx_retrieved_at, fx_rate_published_at)
+  ON TABLE public.sim_transfers TO service_role;
+
 DROP FUNCTION IF EXISTS public.execute_sim_internal_transfer(
   TEXT, TEXT, UUID, UUID, UUID, TEXT, BIGINT, UUID, UUID, TEXT,
   TEXT, BIGINT, BIGINT, BIGINT, TEXT, TEXT, UUID

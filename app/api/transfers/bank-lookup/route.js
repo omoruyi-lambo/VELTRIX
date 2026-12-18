@@ -13,9 +13,9 @@ export async function POST(request) {
     const destination = INTERNATIONAL_DESTINATIONS[body.countryCode];
     if (!destination) return NextResponse.json({ error: 'Unsupported destination country' }, { status: 400 });
 
-    const bic = String(body.bic || '').trim().toUpper().replace(/\s/g, '');
-    const iban = String(body.iban || '').trim().toUpper().replace(/\s/g, '');
-    const routingCode = String(body.routingCode || '').trim().toUpper();
+    const bic = String(body.bic || '').trim().toUpperCase().replace(/\s/g, '');
+    const iban = String(body.iban || '').trim().toUpperCase().replace(/\s/g, '');
+    const routingCode = String(body.routingCode || '').trim().toUpperCase();
 
     if (destination.iban && !validateIban(iban)) {
       return NextResponse.json({ error: 'Please enter a valid IBAN for this destination.' }, { status: 400 });
