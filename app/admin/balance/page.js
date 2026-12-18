@@ -55,8 +55,14 @@ export default function AdminBalancePage() {
       try {
         const tok = await getToken();
         const r   = await fetch(`/api/admin/customers?q=${encodeURIComponent(q)}`, { headers: { Authorization: `Bearer ${tok}` } });
-        const d   = await r.json();
-        setSearchResults(d.customers || []);
+        const d = await r.json();
+        const accounts = (d.customers || []).flatMap(customer => (customer.accounts || []).map(account => ({
+          ...account,
+          customer_id: customer.id,
+          customer_name: customer.name,
+          customer_email: customer.email,
+        })));
+        setSearchResults(accounts);
       } catch { setSearchResults([]); }
       finally { setSearching(false); }
     }, 350);
@@ -111,6 +117,14 @@ export default function AdminBalancePage() {
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
+      const refreshed = await fetch(`/api/admin/balance?action=account&accountId=${accountDetail.id}`, {
+        headers: { Authorization: `Bearer ${tok}` },
+        cache: 'no-store',
+      });
+      if (refreshed.ok) {
+        const refreshedData = await refreshed.json();
+        setAccountDetail(refreshedData.account);
+      }
       setResult({
         ...d,
         operation,
@@ -137,7 +151,10 @@ export default function AdminBalancePage() {
     <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-xl font-bold text-[#071D36]">Balance Management</h1>
-        <p className="text-sm text-[#52657A] mt-0.5">Credit or debit customer accounts with full audit trail.</p>
+        <p className="text-sm text-[#52657A] mt-0.5">Credit or debit simulated customer accounts with full audit trail.</p>
+        <p className="mt-2 inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+          <i className="fa-solid fa-flask" /> Simulation only — these balances are not real deposited funds.
+        </p>
       </div>
 
       {/* ── STEP: SEARCH ── */}
@@ -162,11 +179,11 @@ export default function AdminBalancePage() {
                 <button key={acc.id} onClick={() => handleSelectAccount(acc)}
                   className="w-full flex items-center gap-4 px-5 py-4 hover:bg-[#FAFCFF] transition-colors text-left">
                   <div className="w-9 h-9 rounded-full bg-[#071D36] flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
-                    {(acc.account_holder || acc.profiles?.first_name || '?')[0].toUpperCase()}
+                    {(acc.account_holder || acc.customer_name || '?')[0].toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-[#071D36] truncate">
-                      {acc.account_holder || `${acc.profiles?.first_name || ''} ${acc.profiles?.last_name || ''}`.trim() || 'Customer'}
+                      {acc.account_holder || acc.customer_name || 'Customer'}
                     </p>
                     <p className="text-xs text-[#52657A]">{acc.account_number || acc.account_reference} · {acc.currency_code}</p>
                   </div>
@@ -419,7 +436,7 @@ export default function AdminBalancePage() {
             <i className="fa-solid fa-circle-check text-green-500 text-3xl" />
           </div>
           <div>
-            <p className="text-xl font-bold text-[#071D36]">Adjustment Applied</p>
+            <p className="text-xl font-bold text-[#071D36]">Simulated Adjustment Applied</p>
             <p className="text-sm text-[#52657A] mt-1">Reference: <strong className="text-[#071D36] font-mono">{result.reference}</strong></p>
           </div>
 
@@ -429,7 +446,7 @@ export default function AdminBalancePage() {
               { label:'Account',        value: result.accountNumber },
               { label:'Operation',      value: result.operation === 'credit' ? 'Credit' : 'Debit' },
               { label:'Amount',         value: fmt(result.amountMinor, result.currency) },
-              { label:'Previous Balance', value: fmt(result.prevBalance, result.currency) },
+              { label:'Previous Balance', value: fmt(result.previousBalance, result.currency) },
               { label:'New Balance',    value: fmt(result.newBalance, result.currency) },
               { label:'Reference',      value: result.reference },
             ].map(({ label, value }) => (

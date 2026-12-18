@@ -6,13 +6,14 @@ import EmptyState from '@/components/dashboard/EmptyState';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import Link from 'next/link';
 
-const FILTERS = ['All','Completed','Pending','Failed','Reversed'];
-const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$' };
+const FILTERS = ['All','Posted','Completed','Pending','Failed','Reversed'];
+const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$', JPY:'¥', INR:'₹', BRL:'R$' };
 
 function fmt(minor, currency) {
   if (minor === null || minor === undefined) return '—';
   const sym = CURRENCY_SYMBOLS[currency] || currency + ' ';
-  return `${sym}${(minor / 100).toLocaleString('en-GB', { minimumFractionDigits:2, maximumFractionDigits:2 })}`;
+  const places = currency === 'JPY' ? 0 : 2;
+  return `${sym}${(minor / (10 ** places)).toLocaleString('en-GB', { minimumFractionDigits:places, maximumFractionDigits:places })}`;
 }
 
 function formatDate(ts) {
@@ -28,6 +29,7 @@ function statusBadge(status) {
     pending:    'bg-amber-50 text-amber-700 border-amber-200',
     processing: 'bg-blue-50 text-blue-700 border-blue-200',
     failed:     'bg-red-50 text-red-700 border-red-200',
+    posted:     'bg-green-50 text-green-700 border-green-200',
     cancelled:  'bg-[#F0F3F8] text-[#52657A] border-[#e4e9f0]',
     reversed:   'bg-purple-50 text-purple-700 border-purple-200',
   };
@@ -36,9 +38,11 @@ function statusBadge(status) {
 
 function TransferRow({ txn, userId, onClick }) {
   const isSender  = txn.sender_user_id === userId;
-  const amount    = isSender ? txn.total_debit_minor : txn.credit_amount_minor;
+  const isAdjustment = txn.transfer_type === 'adjustment';
+  const isCredit = isAdjustment && txn.adjustment_operation === 'credit';
+  const amount    = isAdjustment ? txn.adjustment_amount_minor : (isSender ? txn.total_debit_minor : txn.credit_amount_minor);
   const currency  = isSender ? txn.sender_currency  : txn.destination_currency;
-  const typeLabel = txn.transfer_type === 'internal' ? 'SORELO Transfer' : 'International';
+  const typeLabel = isAdjustment ? `Account ${txn.adjustment_operation}` : txn.transfer_type === 'internal' ? 'SORELO Transfer' : 'International';
 
   return (
     <button
@@ -46,19 +50,19 @@ function TransferRow({ txn, userId, onClick }) {
       className="w-full text-left flex items-center gap-4 px-5 py-4 hover:bg-[#FAFCFF] transition-colors border-b border-[#f0f3f8] last:border-0"
     >
       <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
-        isSender ? 'bg-red-50' : 'bg-green-50'
+        isAdjustment ? (isCredit ? 'bg-green-50' : 'bg-red-50') : isSender ? 'bg-red-50' : 'bg-green-50'
       }`}>
-        <i className={`fa-solid text-sm ${isSender ? 'fa-arrow-up text-red-500' : 'fa-arrow-down text-green-500'}`} />
+        <i className={`fa-solid text-sm ${isAdjustment ? (isCredit ? 'fa-plus text-green-600' : 'fa-minus text-red-600') : isSender ? 'fa-arrow-up text-red-500' : 'fa-arrow-down text-green-500'}`} />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#071D36] truncate">{txn.recipient_name}</p>
+            <p className="text-sm font-semibold text-[#071D36] truncate">{isAdjustment ? txn.description : txn.recipient_name}</p>
             <p className="text-xs text-[#52657A]">{txn.reference} · {typeLabel}</p>
           </div>
           <div className="text-right flex-shrink-0">
-            <p className={`text-sm font-bold ${isSender ? 'text-red-600' : 'text-green-600'}`}>
-              {isSender ? '-' : '+'}{fmt(amount, currency)}
+            <p className={`text-sm font-bold ${isAdjustment ? (isCredit ? 'text-green-600' : 'text-red-600') : isSender ? 'text-red-600' : 'text-green-600'}`}>
+              {isAdjustment ? (isCredit ? '+' : '-') : isSender ? '-' : '+'}{fmt(amount, currency)}
             </p>
             <span className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border mt-0.5 ${statusBadge(txn.status)}`}>
               {txn.status.charAt(0).toUpperCase() + txn.status.slice(1)}
@@ -73,8 +77,16 @@ function TransferRow({ txn, userId, onClick }) {
 
 function TransferDetail({ txn, userId, onClose }) {
   const isSender = txn.sender_user_id === userId;
+  const isAdjustment = txn.transfer_type === 'adjustment';
 
-  const rows = [
+  const rows = isAdjustment ? [
+    { label: 'Reference', value: txn.reference },
+    { label: 'Type', value: `Account ${txn.adjustment_operation}` },
+    { label: 'Status', value: 'Posted' },
+    { label: 'Amount', value: fmt(txn.adjustment_amount_minor, txn.sender_currency) },
+    { label: 'Reason', value: txn.description?.replace(/^Account (credit|debit): /, '') },
+    { label: 'Date', value: formatDate(txn.initiated_at) },
+  ] : [
     { label: 'Reference',          value: txn.reference },
     { label: 'Type',               value: txn.transfer_type === 'internal' ? 'SORELO Transfer' : 'International Transfer' },
     { label: 'Status',             value: txn.status.charAt(0).toUpperCase() + txn.status.slice(1) },
@@ -138,7 +150,7 @@ function TransferDetail({ txn, userId, onClose }) {
         </div>
 
         {/* Receipt download / share */}
-        <div className="px-6 py-4 border-t border-[#f0f3f8] flex flex-col gap-4">
+        {txn.transfer_type !== 'adjustment' && <div className="px-6 py-4 border-t border-[#f0f3f8] flex flex-col gap-4">
           <button
             onClick={() => handleReceipt('download')}
             className="inline-flex items-center justify-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors"
@@ -151,7 +163,7 @@ function TransferDetail({ txn, userId, onClose }) {
           >
             <i className="fa-solid fa-share-nodes text-xs" /> Share Receipt
           </button>
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -164,33 +176,37 @@ export default function TransactionsPage() {
   const [search,       setSearch]       = useState('');
   const [selected,     setSelected]     = useState(null);
   const [userId,       setUserId]       = useState(null);
+  const [page,         setPage]         = useState(0);
+  const [hasMore,      setHasMore]      = useState(false);
+  const [loadError,    setLoadError]    = useState('');
 
   useEffect(() => {
-    async function load() {
+    let active = true;
+    const timer = setTimeout(async () => {
       const supabase = getSupabaseBrowserClient();
-      if (!supabase) { setLoading(false); return; }
+      if (!supabase) { if (active) { setLoading(false); setLoadError('Authentication service is unavailable.'); } return; }
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { setLoading(false); return; }
-      setUserId(session.user.id);
+      if (!session) { if (active) setLoading(false); return; }
+      if (active) { setLoading(true); setLoadError(''); setUserId(session.user.id); }
 
-      const res = await fetch('/api/transfers?limit=100', {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      const data = await res.json();
-      setTransfers(data.transfers || []);
-      setLoading(false);
-    }
-    load();
-  }, []);
+      try {
+        const params = new URLSearchParams({ limit: '50', offset: String(page * 50) });
+        if (search.trim()) params.set('search', search.trim());
+        if (activeFilter !== 'All') params.set('status', activeFilter.toLowerCase());
+        const response = await fetch(`/api/transfers?${params}`, { headers: { Authorization: `Bearer ${session.access_token}` } });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load transaction history.');
+        if (active) { setTransfers(data.transfers || []); setHasMore(Boolean(data.hasMore)); }
+      } catch (error) {
+        if (active) { setTransfers([]); setHasMore(false); setLoadError(error.message); }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, search ? 250 : 0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [page, search, activeFilter]);
 
-  const filtered = transfers.filter(t => {
-    if (activeFilter !== 'All' && t.status.toLowerCase() !== activeFilter.toLowerCase()) return false;
-    if (!search.trim()) return true;
-    return (
-      t.reference?.toLowerCase().includes(search.toLowerCase()) ||
-      t.recipient_name?.toLowerCase().includes(search.toLowerCase())
-    );
-  });
+  const filtered = transfers;
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -213,14 +229,14 @@ export default function TransactionsPage() {
           <div className="relative">
             <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-[#a0aab4] text-xs" />
             <input
-              type="text" value={search} onChange={e => setSearch(e.target.value)}
+              type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }}
               placeholder="Search by reference or recipient…"
               className="w-full pl-9 pr-4 py-2.5 text-sm border border-[#dce3ec] rounded-xl outline-none focus:border-[#2687B4] text-[#071D36] placeholder-[#a0aab4]"
             />
           </div>
           <div className="flex gap-1 overflow-x-auto scrollbar-hide">
             {FILTERS.map(f => (
-              <button key={f} onClick={() => setActiveFilter(f)}
+              <button key={f} onClick={() => { setActiveFilter(f); setPage(0); }}
                 className={`flex-shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all ${
                   activeFilter === f ? 'bg-[#071D36] text-white' : 'text-[#52657A] hover:bg-[#F0F3F8] hover:text-[#071D36]'
                 }`}
@@ -242,11 +258,13 @@ export default function TransactionsPage() {
               </div>
             ))}
           </div>
+        ) : loadError ? (
+          <div role="alert" className="p-6 text-sm text-red-700">{loadError}</div>
         ) : filtered.length === 0 ? (
           <EmptyState
             icon="fa-solid fa-receipt"
             title="No transactions found"
-            description={search ? 'No transactions match your search.' : 'You have not made any transfers yet.'}
+            description={search ? 'No transactions match your search.' : 'You have not made any transfers or account adjustments yet.'}
             actionHref="/dashboard/transfers"
             actionLabel="Make a Transfer"
           />
@@ -254,6 +272,13 @@ export default function TransactionsPage() {
           filtered.map(txn => (
             <TransferRow key={txn.id} txn={txn} userId={userId} onClick={setSelected} />
           ))
+        )}
+        {!loading && !loadError && (page > 0 || hasMore) && (
+          <div className="flex items-center justify-between border-t border-[#EDF0F5] px-5 py-3">
+            <button type="button" disabled={page === 0} onClick={() => setPage(current => Math.max(0, current - 1))} className="rounded-lg border border-[#DCE3EC] px-3 py-2 text-xs font-semibold text-[#263B50] disabled:opacity-40">Previous</button>
+            <span className="text-xs text-[#52657A]">Page {page + 1}</span>
+            <button type="button" disabled={!hasMore} onClick={() => setPage(current => current + 1)} className="rounded-lg border border-[#DCE3EC] px-3 py-2 text-xs font-semibold text-[#263B50] disabled:opacity-40">Next</button>
+          </div>
         )}
       </div>
 

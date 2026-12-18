@@ -83,7 +83,7 @@ BEGIN
   )
   RETURNING id INTO v_account_id;
 
-  -- Create initial simulated balance (£10,000.00 = 1,000,000 pence)
+  -- Create an empty simulated balance. Funds must be credited by an authorized operation.
   INSERT INTO public.sim_balances (
     financial_account_id,
     user_id,
@@ -94,7 +94,7 @@ BEGIN
     v_account_id,
     NEW.id,
     'GBP',
-    1000000,
+    0,
     TRUE
   )
   ON CONFLICT (financial_account_id) DO NOTHING;

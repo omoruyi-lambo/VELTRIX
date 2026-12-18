@@ -6,19 +6,20 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import EmptyState from '@/components/dashboard/EmptyState';
 
 const QUICK_ACTIONS = [
-  { label: 'Transfer Money',  href: '/dashboard/transfers',    icon: 'fa-solid fa-arrow-right-arrow-left', color: 'bg-[#071D36]', text: 'text-[#2687B4]' },
-  { label: 'Deposit Funds',   href: '/dashboard/deposits',     icon: 'fa-solid fa-arrow-down-to-line',     color: 'bg-[#F0F3F8]', text: 'text-[#2687B4]' },
-  { label: 'Withdraw Funds',  href: '/dashboard/withdrawals',  icon: 'fa-solid fa-arrow-up-from-line',     color: 'bg-[#F0F3F8]', text: 'text-[#2687B4]' },
-  { label: 'Transactions',    href: '/dashboard/transactions', icon: 'fa-solid fa-list-ul',                color: 'bg-[#F0F3F8]', text: 'text-[#2687B4]' },
-  { label: 'Investments',     href: '/dashboard/investments',  icon: 'fa-solid fa-chart-line',             color: 'bg-[#F0F3F8]', text: 'text-[#2687B4]' },
+  { label: 'Transfer Money', href: '/dashboard/transfers', icon: 'fa-solid fa-arrow-right-arrow-left', color: 'bg-[#14283D]', text: 'text-white' },
+  { label: 'Add Beneficiary', href: '/dashboard/beneficiaries', icon: 'fa-solid fa-address-book', color: 'bg-[#F5F7FA]', text: 'text-[#3B82A0]' },
+  { label: 'Transactions', href: '/dashboard/transactions', icon: 'fa-solid fa-list-ul', color: 'bg-[#F5F7FA]', text: 'text-[#3B82A0]' },
+  { label: 'My Accounts', href: '/dashboard/accounts', icon: 'fa-solid fa-wallet', color: 'bg-[#F5F7FA]', text: 'text-[#3B82A0]' },
+  { label: 'Contact Support', href: '/dashboard/support', icon: 'fa-solid fa-headset', color: 'bg-[#F5F7FA]', text: 'text-[#3B82A0]' },
 ];
 
-const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$' };
+const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$', JPY:'¥', INR:'₹', BRL:'R$' };
 
 function formatMinor(minor, currency) {
   if (minor === null || minor === undefined) return null;
   const sym = CURRENCY_SYMBOLS[currency] || currency + ' ';
-  return `${sym}${(minor / 100).toLocaleString('en-GB', { minimumFractionDigits:2, maximumFractionDigits:2 })}`;
+  const places = currency === 'JPY' ? 0 : 2;
+  return `${sym}${(minor / (10 ** places)).toLocaleString('en-GB', { minimumFractionDigits:places, maximumFractionDigits:places })}`;
 }
 
 function getGreeting() {
@@ -52,9 +53,12 @@ export default function DashboardPage() {
   const [transfers,     setTransfers]     = useState([]);
   const [simBalances,   setSimBalances]   = useState({});
   const [loading,       setLoading]       = useState(true);
+  const [dataError,     setDataError]     = useState('');
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [copiedAccount, setCopiedAccount] = useState('');
 
+  // Load the authenticated customer's profile, accounts, balances, and activity.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) { setLoading(false); return; }
@@ -64,13 +68,12 @@ export default function DashboardPage() {
       if (!session) { setLoading(false); return; }
       setUser(session.user);
 
-      const [{ data: prof }, { data: accts }, { data: notifs }, transfersRes] = await Promise.all([
+      const [profileResult, accountsResult, notificationsResult, transfersRes] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', session.user.id).single(),
         supabase.from('financial_accounts')
-          .select('id, account_number, account_reference, currency_code, status, display_name')
+          .select('id, account_number, account_reference, account_type, currency_code, status, display_name')
           .eq('user_id', session.user.id)
-          .order('created_at', { ascending: false })
-          .limit(3),
+          .order('created_at', { ascending: false }),
         supabase.from('notifications')
           .select('*')
           .eq('user_id', session.user.id)
@@ -81,6 +84,14 @@ export default function DashboardPage() {
           headers: { Authorization: `Bearer ${session.access_token}` },
         }),
       ]);
+
+      const prof = profileResult.data;
+      const accts = accountsResult.data;
+      const notifs = notificationsResult.data;
+      const loadIssues = [accountsResult.error, notificationsResult.error].filter(Boolean).map(item => item.message);
+      if (profileResult.error && profileResult.error.code !== 'PGRST116') loadIssues.push(profileResult.error.message);
+      if (!transfersRes.ok) loadIssues.push('Recent transaction activity could not be loaded.');
+      if (loadIssues.length) setDataError(loadIssues.join(' '));
 
       setProfile(prof || {});
       setAccounts(accts || []);
@@ -95,11 +106,12 @@ export default function DashboardPage() {
           headers: { Authorization: `Bearer ${session.access_token}` },
         });
         const d = await res.json().catch(() => ({}));
-        return [acc.id, d.balance ?? null];
+        if (!res.ok) return [acc.id, null, d.error || 'One or more account balances could not be loaded.'];
+        return [acc.id, d.balance ?? null, null];
       });
       const balResults = await Promise.all(balPromises);
       const balMap = {};
-      balResults.forEach(([id, bal]) => { balMap[id] = bal; });
+      balResults.forEach(([id, bal, error]) => { balMap[id] = bal; if (error) setDataError(current => current ? `${current} ${error}` : error); });
       setSimBalances(balMap);
 
       setLoading(false);
@@ -109,6 +121,13 @@ export default function DashboardPage() {
   }, []);
 
   const firstName = profile?.first_name || user?.user_metadata?.first_name || 'there';
+  const balancesByCurrency = accounts.reduce((totals, account) => {
+    const balance = simBalances[account.id];
+    if (balance !== null && balance !== undefined) {
+      totals[account.currency_code] = (totals[account.currency_code] || 0) + Number(balance);
+    }
+    return totals;
+  }, {});
 
   if (loading) {
     return (
@@ -126,7 +145,7 @@ export default function DashboardPage() {
     <div className="space-y-7 max-w-6xl">
 
       {/* ── Welcome banner ── */}
-      <div className="bg-[#071D36] rounded-2xl p-6 sm:p-8 relative overflow-hidden">
+      <div className="bg-[#14283D] rounded-2xl p-6 sm:p-8 relative overflow-hidden">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-1">{formatDate()}</p>
@@ -144,6 +163,24 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {dataError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Some dashboard data is unavailable: {dataError}</div>}
+
+      <section className="rounded-2xl border border-[#E4E9F0] bg-white p-5 sm:p-6" aria-label="Available balances by currency">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-sm font-bold text-[#172536]">Total available balance</h2><p className="mt-1 text-xs text-[#52657A]">Simulated SORELO balances, kept separate by currency.</p></div>
+          <button type="button" onClick={() => setBalanceVisible(visible => !visible)} aria-pressed={!balanceVisible} className="inline-flex items-center gap-2 rounded-lg border border-[#DCE3EC] px-3 py-2 text-xs font-semibold text-[#263B50]">
+            <i className={`fa-solid ${balanceVisible ? 'fa-eye-slash' : 'fa-eye'}`} />{balanceVisible ? 'Hide balances' : 'Show balances'}
+          </button>
+        </div>
+        {Object.keys(balancesByCurrency).length === 0 ? <p className="mt-4 text-sm text-[#52657A]">Balance information is currently unavailable.</p> : (
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {Object.entries(balancesByCurrency).sort(([a],[b]) => a.localeCompare(b)).map(([currency, total]) => (
+              <div key={currency} className="rounded-xl bg-[#F5F7FA] px-4 py-3"><p className="text-xs font-semibold text-[#52657A]">{currency}</p><p className="mt-1 text-lg font-bold text-[#14283D]">{balanceVisible ? formatMinor(total, currency) : '••••••'}</p></div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* ── Quick actions ── */}
       <div>
@@ -189,7 +226,7 @@ export default function DashboardPage() {
                   <div className="flex items-start justify-between mb-3">
                     <div>
                       <p className="text-xs text-[#52657A] font-medium uppercase tracking-wider">{acc.display_name || acc.currency_code}</p>
-                      <p className="text-lg font-bold text-[#071D36] mt-0.5">{acc.currency_code}</p>
+                      <p className="text-sm font-semibold text-[#071D36] mt-0.5">{acc.account_type || 'Account'} · {acc.currency_code}</p>
                     </div>
                     <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
                       acc.status === 'active'  ? 'bg-green-50 text-green-700 border-green-200' :
@@ -252,22 +289,24 @@ export default function DashboardPage() {
             <ul className="divide-y divide-[#f0f3f8]">
               {transfers.map((t) => {
                 const isSender = t.sender_user_id === user?.id;
-                const amount   = isSender ? t.total_debit_minor : t.credit_amount_minor;
+                const isAdjustment = t.transfer_type === 'adjustment';
+                const isCredit = isAdjustment && t.adjustment_operation === 'credit';
+                const amount   = isAdjustment ? t.adjustment_amount_minor : (isSender ? t.total_debit_minor : t.credit_amount_minor);
                 const currency = isSender ? t.sender_currency  : t.destination_currency;
                 return (
                   <li key={t.id} className="px-5 py-3.5 flex items-center gap-3">
                     <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                      isSender ? 'bg-red-50' : 'bg-green-50'
+                      isAdjustment ? (isCredit ? 'bg-green-50' : 'bg-red-50') : isSender ? 'bg-red-50' : 'bg-green-50'
                     }`}>
-                      <i className={`fa-solid text-xs ${isSender ? 'fa-arrow-up text-red-500' : 'fa-arrow-down text-green-500'}`} />
+                      <i className={`fa-solid text-xs ${isAdjustment ? (isCredit ? 'fa-plus text-green-600' : 'fa-minus text-red-600') : isSender ? 'fa-arrow-up text-red-500' : 'fa-arrow-down text-green-500'}`} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-[#071D36] truncate">{t.recipient_name}</p>
+                      <p className="text-sm font-medium text-[#071D36] truncate">{isAdjustment ? t.description : t.recipient_name}</p>
                       <p className="text-xs text-[#52657A]">{t.reference}</p>
                     </div>
                     <div className="text-right">
-                      <p className={`text-sm font-bold ${isSender ? 'text-red-600' : 'text-green-600'}`}>
-                        {isSender ? '-' : '+'}{formatMinor(amount, currency)}
+                      <p className={`text-sm font-bold ${isAdjustment ? (isCredit ? 'text-green-600' : 'text-red-600') : isSender ? 'text-red-600' : 'text-green-600'}`}>
+                        {isAdjustment ? (isCredit ? '+' : '-') : isSender ? '-' : '+'}{formatMinor(amount, currency)}
                       </p>
                       <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${statusBadge(t.status)}`}>
                         {t.status}
@@ -308,23 +347,6 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ── Investment teaser ── */}
-      <div className="bg-[#14283D] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center gap-6 relative overflow-hidden">
-        <div className="relative z-10 flex-1">
-          <p className="text-[#2687B4] text-xs font-semibold uppercase tracking-widest mb-2">SORELO Investments</p>
-          <h3 className="text-xl font-bold text-white mb-2">Grow Your Wealth with Confidence</h3>
-          <p className="text-white/50 text-sm leading-relaxed max-w-md">
-            Access global investment opportunities, buy shares and track your portfolio — all in one place.
-          </p>
-        </div>
-        <Link
-          href="/dashboard/investments"
-          className="relative z-10 flex-shrink-0 inline-flex items-center gap-2 bg-white text-[#071D36] font-semibold text-sm px-5 py-3 rounded-xl hover:bg-[#DCECF7] transition-colors"
-        >
-          Explore Investments
-          <i className="fa-solid fa-arrow-right text-xs" />
-        </Link>
-      </div>
     </div>
   );
 }

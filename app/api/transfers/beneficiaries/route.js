@@ -58,7 +58,7 @@ export async function POST(request) {
         bic:                bic || null,
         currency_code:      currencyCode,
         country_code:       countryCode || null,
-        SORELO_account_id: SORELOAccountId || null,
+        veltrix_account_id: SORELOAccountId || null,
       })
       .select('*')
       .single();
@@ -67,5 +67,29 @@ export async function POST(request) {
     return NextResponse.json({ beneficiary: data }, { status: 201 });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+
+/** DELETE /api/transfers/beneficiaries — deactivate one of the customer's saved recipients */
+export async function DELETE(request) {
+  try {
+    const supabase = getSupabaseServiceClient();
+    const user = await getUser(supabase, request);
+    if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+
+    const { beneficiaryId } = await request.json().catch(() => ({}));
+    if (!beneficiaryId) return NextResponse.json({ error: 'beneficiaryId required' }, { status: 400 });
+
+    const { data, error } = await supabase.from('beneficiaries')
+      .update({ is_active: false })
+      .eq('id', beneficiaryId)
+      .eq('user_id', user.id)
+      .select('id')
+      .maybeSingle();
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!data) return NextResponse.json({ error: 'Beneficiary not found' }, { status: 404 });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

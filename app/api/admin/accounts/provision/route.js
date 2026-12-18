@@ -64,7 +64,9 @@ export async function POST(request) {
           financial_account_id: existing.id,
           user_id:              targetUserId,
           currency_code:        existing.currency_code,
-          balance_minor:        1000000,
+          // New accounts start with no funds. Credits must come through an
+          // authorized adjustment or a supported deposit workflow.
+          balance_minor:        0,
           is_simulation:        true,
         });
       }
@@ -169,7 +171,8 @@ export async function POST(request) {
       financial_account_id: account.id,
       user_id:              targetUserId,
       currency_code:        'GBP',
-      balance_minor:        1000000,
+      // Provisioning must never invent customer funds.
+      balance_minor:        0,
       is_simulation:        true,
     });
 

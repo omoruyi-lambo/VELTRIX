@@ -15,6 +15,8 @@ ALTER TABLE public.balance_adjustments
 CREATE UNIQUE INDEX IF NOT EXISTS balance_adjustments_idempotency_unique
   ON public.balance_adjustments(idempotency_key)
   WHERE idempotency_key IS NOT NULL;
+GRANT SELECT ON TABLE public.balance_adjustments TO service_role;
+GRANT SELECT ON TABLE public.transaction_references TO service_role;
 
 CREATE TABLE IF NOT EXISTS public.admin_role_audit (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -45,6 +47,8 @@ DECLARE
   v_previous TEXT;
   v_action TEXT;
   v_member_id UUID;
+  v_actor_role TEXT;
+  v_super_admin_count INTEGER;
 BEGIN
   IF NOT COALESCE(p_actor_authorized, FALSE) THEN
     RAISE EXCEPTION 'Only a verified super administrator may change administrator roles.';
@@ -64,17 +68,40 @@ BEGIN
     RAISE EXCEPTION 'No institution is configured.';
   END IF;
 
+  SELECT role::TEXT INTO v_actor_role
+  FROM public.institution_members
+  WHERE institution_id = v_inst AND user_id = p_actor_id AND status = 'active';
+  IF v_actor_role IS DISTINCT FROM 'super_admin' AND NOT COALESCE(p_actor_authorized, FALSE) THEN
+    RAISE EXCEPTION 'Only a verified super administrator may change administrator roles.';
+  END IF;
+
   SELECT role::TEXT, id INTO v_previous, v_member_id
   FROM public.institution_members
   WHERE institution_id = v_inst AND user_id = p_target_user_id;
 
   IF p_new_role = 'customer' THEN
+    IF v_previous = 'super_admin' THEN
+      SELECT COUNT(*) INTO v_super_admin_count
+      FROM public.institution_members
+      WHERE institution_id = v_inst AND role = 'super_admin' AND status = 'active';
+      IF v_super_admin_count <= 1 THEN
+        RAISE EXCEPTION 'The last super administrator cannot be demoted.';
+      END IF;
+    END IF;
     IF v_member_id IS NOT NULL THEN
       UPDATE public.institution_members SET role = 'customer', status = 'removed', updated_at = NOW()
       WHERE id = v_member_id;
     END IF;
     v_action := 'revoke';
   ELSE
+    IF v_previous = 'super_admin' AND p_new_role <> 'super_admin' THEN
+      SELECT COUNT(*) INTO v_super_admin_count
+      FROM public.institution_members
+      WHERE institution_id = v_inst AND role = 'super_admin' AND status = 'active';
+      IF v_super_admin_count <= 1 THEN
+        RAISE EXCEPTION 'The last super administrator cannot be demoted.';
+      END IF;
+    END IF;
     INSERT INTO public.institution_members (institution_id, user_id, role, status)
     VALUES (v_inst, p_target_user_id, p_new_role::public.institution_role, 'active')
     ON CONFLICT (institution_id, user_id)
@@ -91,6 +118,9 @@ BEGIN
     'previousRole', v_previous, 'newRole', p_new_role, 'action', v_action);
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.set_sorelo_admin_role(UUID, BOOLEAN, UUID, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_sorelo_admin_role(UUID, BOOLEAN, UUID, TEXT, TEXT) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.execute_admin_balance_adjustment(
   p_idempotency_key TEXT,
@@ -115,16 +145,18 @@ DECLARE
   v_new_balance BIGINT;
   v_inst UUID;
   v_control_ledger UUID;
+  v_customer_ledger UUID;
   v_journal UUID;
   v_adjustment UUID;
-  v_transfer UUID;
   v_journal_ref TEXT;
   v_adj_ref TEXT;
   v_tx_ref TEXT;
+  v_duplicate JSONB;
 BEGIN
   IF NOT COALESCE(p_actor_authorized, FALSE) THEN
     RAISE EXCEPTION 'Unauthorized balance adjustment.';
   END IF;
+  IF NULLIF(TRIM(p_idempotency_key), '') IS NULL THEN RAISE EXCEPTION 'Idempotency key required.'; END IF;
   IF p_operation NOT IN ('credit','debit') THEN RAISE EXCEPTION 'Operation must be credit or debit.'; END IF;
   IF p_amount_minor IS NULL OR p_amount_minor <= 0 THEN RAISE EXCEPTION 'Amount must be a positive integer.'; END IF;
   IF NULLIF(TRIM(p_reason),'') IS NULL THEN RAISE EXCEPTION 'A mandatory reason is required.'; END IF;
@@ -171,6 +203,19 @@ BEGIN
   SELECT id INTO v_control_ledger FROM public.ledger_accounts
   WHERE institution_id = v_inst AND account_code = 'ADMIN-ADJUSTMENT' AND currency_code = p_currency_code;
 
+  INSERT INTO public.ledger_accounts
+    (institution_id, financial_account_id, account_code, account_name, account_type, currency_code, is_control, is_active)
+  VALUES (v_inst, p_financial_account_id,
+    'CUSTOMER-' || REPLACE(p_financial_account_id::TEXT, '-', ''),
+    COALESCE(v_account.account_holder, v_account.account_number, 'Customer account'),
+    'liability', p_currency_code, FALSE, TRUE)
+  ON CONFLICT (institution_id, account_code, currency_code) DO NOTHING;
+
+  SELECT id INTO v_customer_ledger FROM public.ledger_accounts
+  WHERE institution_id = v_inst
+    AND account_code = 'CUSTOMER-' || REPLACE(p_financial_account_id::TEXT, '-', '')
+    AND currency_code = p_currency_code;
+
   v_journal_ref := 'JNL-' || TO_CHAR(NOW(), 'YYYYMMDD') || '-' || SUBSTRING(gen_random_uuid()::TEXT, 1, 8);
   v_adj_ref := 'ADJ-' || TO_CHAR(NOW(), 'YYYYMMDD') || '-' || SUBSTRING(gen_random_uuid()::TEXT, 1, 8);
   v_tx_ref := 'ADJ-TX-' || TO_CHAR(NOW(), 'YYYYMMDD') || '-' || SUBSTRING(gen_random_uuid()::TEXT, 1, 8);
@@ -186,12 +231,12 @@ BEGIN
   INSERT INTO public.journal_postings
     (journal_entry_id, ledger_account_id, financial_account_id, entry_side, amount_minor, currency_code, description)
   VALUES
-    (v_journal, v_control_ledger, CASE WHEN p_operation='debit' THEN p_financial_account_id ELSE NULL END,
-      CASE WHEN p_operation='credit' THEN 'debit' ELSE 'credit' END, p_amount_minor, p_currency_code,
-      'Administrative adjustment control'),
-    (v_journal, v_control_ledger, CASE WHEN p_operation='credit' THEN p_financial_account_id ELSE NULL END,
-      CASE WHEN p_operation='credit' THEN 'credit' ELSE 'debit' END, p_amount_minor, p_currency_code,
-      p_reason);
+    (v_journal, CASE WHEN p_operation='credit' THEN v_control_ledger ELSE v_customer_ledger END,
+      CASE WHEN p_operation='debit' THEN p_financial_account_id ELSE NULL END,
+      'debit', p_amount_minor, p_currency_code, 'Administrative adjustment control'),
+    (v_journal, CASE WHEN p_operation='credit' THEN v_customer_ledger ELSE v_control_ledger END,
+      CASE WHEN p_operation='credit' THEN p_financial_account_id ELSE NULL END,
+      'credit', p_amount_minor, p_currency_code, p_reason);
 
   INSERT INTO public.balance_adjustments
     (institution_id, financial_account_id, reference, operation, amount_minor, currency_code, reason,
@@ -199,28 +244,23 @@ BEGIN
      idempotency_key, posted_by, metadata)
   VALUES
     (v_inst, p_financial_account_id, v_adj_ref, p_operation, p_amount_minor, p_currency_code, p_reason,
-     'posted', v_journal, p_actor_id, p_actor_id, NOW(), NOW(),
+     'posted', v_journal, p_actor_id, NULL, NULL, NOW(),
      p_idempotency_key, p_actor_id,
      jsonb_build_object('prevBalance', v_balance, 'newBalance', v_new_balance,
        'adminReference', p_admin_reference, 'journalReference', v_journal_ref))
   RETURNING id INTO v_adjustment;
 
-  INSERT INTO public.sim_transfers
-    (idempotency_key, reference, transfer_type, status, institution_id, sender_user_id,
-     sender_account_id, sender_currency, debit_amount_minor, recipient_name,
-     recipient_account_id, recipient_user_id, destination_currency, credit_amount_minor,
-     exchange_rate_minor, fee_minor, total_debit_minor, description, is_simulation, completed_at)
+  INSERT INTO public.transaction_references
+    (institution_id, idempotency_key, reference, transaction_type, status,
+     currency_code, amount_minor, source_account_id, journal_entry_id, initiated_by,
+     posted_at, processed_at, metadata)
   VALUES
-    ('txn-' || p_idempotency_key, v_tx_ref, 'internal', 'completed', v_inst,
-     v_account.user_id, p_financial_account_id, p_currency_code,
-     CASE WHEN p_operation='debit' THEN p_amount_minor ELSE 0 END,
-     CASE WHEN p_operation='credit' THEN COALESCE(v_account.account_holder,'Account Holder') ELSE 'Administrative Debit' END,
-     CASE WHEN p_operation='credit' THEN p_financial_account_id ELSE NULL END,
-     CASE WHEN p_operation='credit' THEN v_account.user_id ELSE NULL END,
-     p_currency_code, CASE WHEN p_operation='credit' THEN p_amount_minor ELSE 1 END,
-     1.0, 0, CASE WHEN p_operation='debit' THEN p_amount_minor ELSE 1 END,
-     'Administrative ' || p_operation || ': ' || p_reason || '. Ref: ' || v_adj_ref, TRUE, NOW())
-  RETURNING id INTO v_transfer;
+    (v_inst, 'balance-adjustment-' || p_idempotency_key, v_tx_ref, 'adjustment', 'posted',
+     p_currency_code, p_amount_minor, p_financial_account_id, v_journal, v_account.user_id,
+     NOW(), NOW(), jsonb_build_object('adjustmentId', v_adjustment,
+       'adjustmentReference', v_adj_ref, 'operation', p_operation,
+       'reason', p_reason, 'adminReference', p_admin_reference, 'administratorId', p_actor_id,
+       'previousBalance', v_balance, 'newBalance', v_new_balance));
 
   INSERT INTO public.notifications (user_id, category, title, body, read)
   VALUES (v_account.user_id, 'account',
@@ -228,10 +268,35 @@ BEGIN
     p_currency_code || ' ' || (p_amount_minor/100)::TEXT || ' administrative ' || p_operation || '. Ref: ' || v_adj_ref || '. ' || p_reason,
     FALSE);
 
+  INSERT INTO public.audit_logs
+    (institution_id, event_type, entity_type, entity_id, actor_id, actor_role, source,
+     description, before_state, after_state, metadata)
+  VALUES
+    (v_inst, 'balance_adjustment.posted', 'balance_adjustment', v_adjustment,
+     p_actor_id, 'admin', 'admin',
+     'Administrative ' || p_operation || ' of ' || p_amount_minor || ' ' || p_currency_code ||
+       ' for account ' || COALESCE(v_account.account_number, p_financial_account_id::TEXT),
+     jsonb_build_object('balance', v_balance),
+     jsonb_build_object('balance', v_new_balance, 'reference', v_adj_ref, 'journalReference', v_journal_ref),
+     jsonb_build_object('reason', p_reason, 'adminReference', p_admin_reference, 'idempotencyKey', p_idempotency_key));
+
   RETURN jsonb_build_object('duplicate', false, 'adjustmentId', v_adjustment,
     'reference', v_adj_ref, 'journalReference', v_journal_ref, 'transactionReference', v_tx_ref,
     'previousBalance', v_balance, 'newBalance', v_new_balance, 'status', 'posted');
+EXCEPTION
+  WHEN unique_violation THEN
+    SELECT jsonb_build_object('duplicate', true, 'adjustmentId', id, 'reference', reference, 'status', status)
+      INTO v_duplicate
+    FROM public.balance_adjustments
+    WHERE idempotency_key = p_idempotency_key;
+    IF v_duplicate IS NOT NULL THEN
+      RETURN v_duplicate;
+    END IF;
+    RAISE;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.execute_admin_balance_adjustment(TEXT, UUID, BOOLEAN, UUID, TEXT, BIGINT, TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.execute_admin_balance_adjustment(TEXT, UUID, BOOLEAN, UUID, TEXT, BIGINT, TEXT, TEXT, TEXT) TO service_role;
 
 GRANT SELECT, INSERT ON TABLE public.admin_role_audit TO service_role;

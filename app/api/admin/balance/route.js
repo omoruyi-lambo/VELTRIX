@@ -2,9 +2,6 @@ import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 import {
   getAdminAccountView,
-  requestAdminAdjustment,
-  applyAdminAdjustment,
-  rejectAdminAdjustment,
   getAdjustmentHistory,
 } from '@/lib/db/adminBalanceService';
 
@@ -81,37 +78,7 @@ export async function GET(request) {
  * Create a balance adjustment request.
  */
 export async function POST(request) {
-  try {
-    const supabase = getSupabaseServiceClient();
-    const token    = (request.headers.get('authorization') || '').replace('Bearer ', '');
-    const auth     = await verifyAdmin(supabase, token);
-    if (!auth) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    if (auth.role === 'agent') return NextResponse.json({ error: 'Support agents cannot create balance adjustments' }, { status: 403 });
-
-    const body = await request.json().catch(() => ({}));
-    const { financialAccountId, operation, amountMinor, currencyCode, reason, adminRef } = body;
-
-    if (!financialAccountId || !operation || !amountMinor || !currencyCode || !reason) {
-      return NextResponse.json({ error: 'financialAccountId, operation, amountMinor, currencyCode, reason are required' }, { status: 400 });
-    }
-
-    const result = await requestAdminAdjustment({
-      financialAccountId,
-      operation,
-      amountMinor: parseInt(amountMinor, 10),
-      currencyCode,
-      reason,
-      adminRef: adminRef || null,
-      requestedBy: auth.user.id,
-    });
-
-    return NextResponse.json(result, { status: 201 });
-  } catch (err) {
-    if (err.message.toLowerCase().includes('insufficient')) {
-      return NextResponse.json({ error: err.message }, { status: 422 });
-    }
-    return NextResponse.json({ error: err.message }, { status: 500 });
-  }
+  return NextResponse.json({ error: 'Legacy balance adjustment writes are disabled. Use the confirmed atomic adjustment workflow.' }, { status: 410 });
 }
 
 /**
@@ -120,35 +87,5 @@ export async function POST(request) {
  * { adjustmentId, action: 'approve'|'reject', note }
  */
 export async function PATCH(request) {
-  try {
-    const supabase = getSupabaseServiceClient();
-    const token    = (request.headers.get('authorization') || '').replace('Bearer ', '');
-    const auth     = await verifyAdmin(supabase, token);
-    if (!auth) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    if (auth.role === 'agent') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-
-    const body = await request.json().catch(() => ({}));
-    const { adjustmentId, action, note } = body;
-
-    if (!adjustmentId || !action) {
-      return NextResponse.json({ error: 'adjustmentId and action required' }, { status: 400 });
-    }
-
-    if (action === 'approve') {
-      const result = await applyAdminAdjustment({ adjustmentId, approvedBy: auth.user.id, note });
-      return NextResponse.json(result);
-    }
-
-    if (action === 'reject') {
-      await rejectAdminAdjustment({ adjustmentId, rejectedBy: auth.user.id, reason: note });
-      return NextResponse.json({ success: true });
-    }
-
-    return NextResponse.json({ error: 'action must be approve or reject' }, { status: 400 });
-  } catch (err) {
-    if (err.message.toLowerCase().includes('insufficient') || err.message.toLowerCase().includes('requires approval')) {
-      return NextResponse.json({ error: err.message }, { status: 422 });
-    }
-    return NextResponse.json({ error: err.message }, { status: 500 });
-  }
+  return NextResponse.json({ error: 'Legacy adjustment approvals are disabled. Historical pending requests require operations review.' }, { status: 410 });
 }

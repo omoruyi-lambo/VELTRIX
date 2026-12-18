@@ -213,7 +213,8 @@ export async function POST(request) {
             financial_account_id: acc.id,
             user_id:              u.id,
             currency_code:        'GBP',
-            balance_minor:        1000000, // £10,000.00
+            // Provisioning creates the account only; it does not invent funds.
+            balance_minor:        0,
             is_simulation:        true,
           });
 

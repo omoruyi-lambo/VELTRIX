@@ -20,16 +20,7 @@ const NAV = [
       { label: 'My Accounts',   href: '/dashboard/accounts',      icon: 'fa-solid fa-wallet' },
       { label: 'Transactions',  href: '/dashboard/transactions',  icon: 'fa-solid fa-list-ul' },
       { label: 'Transfers',     href: '/dashboard/transfers',     icon: 'fa-solid fa-arrow-right-arrow-left' },
-      { label: 'Deposits',      href: '/dashboard/deposits',      icon: 'fa-solid fa-arrow-down-to-line' },
-      { label: 'Withdrawals',   href: '/dashboard/withdrawals',   icon: 'fa-solid fa-arrow-up-from-line' },
-      { label: 'Savings',       href: '/dashboard/savings',       icon: 'fa-solid fa-piggy-bank' },
-    ],
-  },
-  {
-    section: 'INVESTMENTS',
-    items: [
-      { label: 'Marketplace',   href: '/dashboard/investments',   icon: 'fa-solid fa-chart-line' },
-      { label: 'My Portfolio',  href: '/dashboard/portfolio',     icon: 'fa-solid fa-briefcase' },
+      { label: 'Beneficiaries', href: '/dashboard/beneficiaries', icon: 'fa-solid fa-address-book' },
     ],
   },
   {
@@ -42,7 +33,7 @@ const NAV = [
   {
     section: 'ACCOUNT',
     items: [
-      { label: 'My Profile',    href: '/dashboard/profile',       icon: 'fa-solid fa-user-circle' },
+      { label: 'Settings',      href: '/dashboard/profile',       icon: 'fa-solid fa-gear' },
       { label: 'Security',      href: '/dashboard/security',      icon: 'fa-solid fa-shield-halved' },
     ],
   },
@@ -56,7 +47,7 @@ function NavItem({ item, pathname, onClick }) {
       onClick={onClick}
       className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
         active
-          ? 'bg-[#2687B4] text-white shadow-sm'
+          ? 'bg-[#3B82A0] text-white shadow-sm'
           : 'text-white/60 hover:text-white hover:bg-white/8'
       }`}
     >
@@ -87,7 +78,7 @@ export default function DashboardSidebar({ user, profile, onClose }) {
     : (user?.email?.[0] || 'V').toUpperCase();
 
   return (
-    <div className="flex flex-col h-full bg-[#071D36] w-64 flex-shrink-0">
+    <div className="flex flex-col h-full bg-[#14283D] w-64 flex-shrink-0">
 
       {/* Logo */}
       <div className="flex items-center justify-between px-5 h-16 border-b border-white/8 flex-shrink-0">

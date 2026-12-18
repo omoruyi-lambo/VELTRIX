@@ -89,7 +89,7 @@ export default function AdminAccountsPage() {
   }, [getToken, load, search]);
 
   const noAcct  = registeredCustomers.filter(customer => customer.accounts.length === 0);
-  const hasAcct = accounts.filter(a => a.account_number);
+  const customerRows = registeredCustomers;
   const getName = a => a.name || a.account_holder || `${a.profile?.first_name||''} ${a.profile?.last_name||''}`.trim() || 'Customer';
   const getBal  = a => { const b = a.sim_balance; return b?.balance_minor ?? null; };
 
@@ -166,7 +166,7 @@ export default function AdminAccountsPage() {
       {/* Customer table */}
       <div className="bg-white rounded-2xl border border-[#e4e9f0] overflow-hidden">
         <div className="px-5 py-4 border-b border-[#f0f3f8] flex items-center justify-between">
-          <p className="text-sm font-semibold text-[#071D36]">All Customers ({hasAcct.length})</p>
+          <p className="text-sm font-semibold text-[#071D36]">All Customers ({customerRows.length})</p>
           <p className="text-xs text-[#52657A]">Click a row to manage</p>
         </div>
 
@@ -181,35 +181,36 @@ export default function AdminAccountsPage() {
               </div>
             ))}
           </div>
-        ) : hasAcct.length === 0 ? (
+        ) : customerRows.length === 0 ? (
           <div className="text-center py-14">
             <i className="fa-solid fa-users text-[#DCECF7] text-5xl mb-3" />
             <p className="text-sm text-[#52657A]">No accounts found{search ? ` for "${search}"` : ''}.</p>
           </div>
         ) : (
           <div className="divide-y divide-[#f0f3f8]">
-            {hasAcct.map(acc => {
-              const name  = getName(acc);
-              const bal   = getBal(acc);
-              const isSelected = selected?.id === acc.id;
+            {customerRows.map(customer => {
+              const acc = customer.primaryAccount;
+              const name = customer.name || getName(acc || customer);
+              const bal = acc ? getBal(acc) : null;
+              const isSelected = selected?.id === customer.id;
               return (
-                <div key={acc.id}>
-                  <button onClick={() => setSelected(isSelected ? null : acc)}
+                <div key={customer.id}>
+                  <button onClick={() => setSelected(isSelected ? null : { ...customer, selectedAccount: acc })}
                     className={`w-full flex items-center gap-4 px-5 py-4 hover:bg-[#FAFCFF] transition-colors text-left ${isSelected ? 'bg-[#DCECF7]' : ''}`}>
                     <div className="w-9 h-9 rounded-full bg-[#071D36] flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
                       {name[0]?.toUpperCase() || 'C'}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-[#071D36] truncate">{name}</p>
-                      <p className="text-xs text-[#52657A] font-mono">{acc.account_number}</p>
+                      <p className="text-xs text-[#52657A] font-mono">{acc?.account_number || 'No account provisioned'}</p>
                     </div>
                     <div className="hidden sm:block text-right flex-shrink-0">
-                      <p className="text-sm font-bold text-[#071D36]">{bal !== null ? fmt(bal, acc.currency_code) : '—'}</p>
-                      <p className="text-xs text-[#52657A]">{acc.currency_code}</p>
+                      <p className="text-sm font-bold text-[#071D36]">{bal !== null && acc ? fmt(bal, acc.currency_code) : '—'}</p>
+                      <p className="text-xs text-[#52657A]">{acc?.currency_code || '—'}</p>
                     </div>
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border flex-shrink-0 ${badge(acc.status)}`}>{acc.status}</span>
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border flex-shrink-0 ${badge(acc?.status || 'unprovisioned')}`}>{acc?.status || 'unprovisioned'}</span>
                     <span className={`text-xs font-semibold px-2 py-1 rounded-full border flex-shrink-0 ${acc.kyc_status === 'verified' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-[#F0F3F8] text-[#52657A] border-[#e4e9f0]'}`}>
-                      KYC: {acc.kyc_status || 'pending'}
+                      KYC: {acc?.kyc_status || 'pending'}
                     </span>
                     <i className={`fa-solid fa-chevron-down text-[#52657A] text-xs flex-shrink-0 transition-transform ${isSelected ? 'rotate-180' : ''}`} />
                   </button>
@@ -219,14 +220,16 @@ export default function AdminAccountsPage() {
                     <div className="px-5 pb-5 bg-[#FAFCFF] border-t border-[#DCECF7]">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4">
                         {[
-                          { label:'Account Number', value: acc.account_number },
-                          { label:'Account Type',   value: acc.account_type },
-                          { label:'Currency',       value: acc.currency_code },
-                          { label:'Balance',        value: bal !== null ? fmt(bal, acc.currency_code) : 'No balance' },
-                          { label:'Status',         value: acc.status },
-                          { label:'KYC Status',     value: acc.kyc_status || 'pending' },
-                          { label:'Opened',         value: fmtDate(acc.created_at) },
-                          { label:'User ID',        value: acc.user_id?.slice(0,16) + '…' },
+                          { label:'Customer ID',     value: customer.id },
+                          { label:'Email',           value: customer.email },
+                          { label:'Account Number', value: acc?.account_number || 'Not provisioned' },
+                          { label:'Account Type',   value: acc?.account_type || '—' },
+                          { label:'Currency',       value: acc?.currency_code || '—' },
+                          { label:'Balance',        value: bal !== null && acc ? fmt(bal, acc.currency_code) : 'No balance' },
+                          { label:'Status',         value: acc?.status || 'unprovisioned' },
+                          { label:'KYC Status',     value: acc?.kyc_status || 'pending' },
+                          { label:'Registered',     value: fmtDate(customer.registeredAt) },
+                          { label:'User ID',        value: customer.id.slice(0,16) + '…' },
                         ].map(({ label, value }) => (
                           <div key={label} className="bg-white rounded-xl p-3 border border-[#e4e9f0]">
                             <p className="text-[10px] text-[#52657A] uppercase tracking-wider">{label}</p>

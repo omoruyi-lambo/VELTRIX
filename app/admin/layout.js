@@ -10,7 +10,7 @@ const NAV = [
   {
     section: 'OVERVIEW',
     items: [
-      { label: 'Overview',            href: '/admin/overview',    icon: 'fa-solid fa-chart-simple' },
+      { label: 'Overview', href: '/admin/overview', icon: 'fa-solid fa-chart-simple' },
       { label: 'Balance Management', href: '/admin/balance',      icon: 'fa-solid fa-scale-balanced' },
     ],
   },
@@ -25,7 +25,10 @@ const NAV = [
   {
     section: 'OPERATIONS',
     items: [
+      { label: 'Transactions', href: '/admin/transactions', icon: 'fa-solid fa-list-ul' },
       { label: 'All Transfers', href: '/admin/transfers', icon: 'fa-solid fa-arrow-right-arrow-left' },
+      { label: 'Beneficiaries', href: '/admin/beneficiaries', icon: 'fa-solid fa-address-book' },
+      { label: 'Audit Logs', href: '/admin/audit-logs', icon: 'fa-solid fa-clipboard-list' },
     ],
   },
   {
@@ -50,6 +53,17 @@ export default function AdminLayout({ children }) {
   const [loading, setLoading] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const visibleNav = NAV.map(group => ({
+    ...group,
+    items: group.items.filter(item => {
+      if (item.href === '/admin/management') return admin?.superAdmin;
+      if (admin?.role === 'agent') return item.href === '/admin/support';
+      return true;
+    }),
+  })).filter(group => group.items.length > 0);
+
+  // Auth is verified server-side by /api/admin/session before showing admin routes.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) { setLoading(false); return; }
@@ -58,53 +72,23 @@ export default function AdminLayout({ children }) {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { router.replace('/login'); return; }
 
-      // OWNER BYPASS — allows the account owner to access admin
-      // without needing database rows in institution_members or support_agents.
-      // To add more admins, run the SQL in the Supabase setup guide.
-      const ADMIN_EMAILS = [
-        'isaiahomoruyi4@gmail.com',
-      ];
-
-      if (ADMIN_EMAILS.includes(session.user.email?.toLowerCase())) {
-        setAdmin({
-          displayName: session.user.email.split('@')[0],
-          role:        'admin',
-          email:       session.user.email,
-        });
-        setLoading(false);
+      const response = await fetch('/api/admin/session', {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        cache: 'no-store',
+      });
+      const access = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        router.replace('/dashboard');
         return;
       }
 
-      // Check institution_members (admin/operations/compliance/approver)
-      const { data: member } = await supabase
-        .from('institution_members')
-        .select('role, institution_id, status')
-        .eq('user_id', session.user.id)
-        .in('role', ['super_admin','admin','operations','compliance','approver'])
-        .eq('status', 'active')
-        .maybeSingle();
-
-      if (member) {
-        setAdmin({ displayName: session.user.email?.split('@')[0] || 'Admin', role: member.role, email: session.user.email });
-        setLoading(false);
-        return;
-      }
-
-      // Also allow support_agents
-      const { data: agentRecord } = await supabase
-        .from('support_agents')
-        .select('display_name, is_active')
-        .eq('user_id', session.user.id)
-        .maybeSingle();
-
-      if (agentRecord && agentRecord.is_active) {
-        setAdmin({ displayName: agentRecord.display_name || 'Agent', role: 'agent', email: session.user.email });
-        setLoading(false);
-        return;
-      }
-
-      // Not authorised — redirect to customer dashboard
-      router.replace('/dashboard');
+      setAdmin({
+        displayName: access.email?.split('@')[0] || 'Admin',
+        role: access.role,
+        email: access.email,
+        superAdmin: access.superAdmin,
+      });
+      setLoading(false);
     }
 
     init();
@@ -157,7 +141,7 @@ export default function AdminLayout({ children }) {
         </div>
 
         <nav className="flex-1 sidebar-scroll px-3 py-4 space-y-5">
-          {NAV.map(group => (
+          {visibleNav.map(group => (
             <div key={group.section}>
               <p className="text-white/25 text-[10px] font-semibold uppercase tracking-widest px-3 mb-1.5">{group.section}</p>
               <div className="space-y-0.5">
@@ -198,7 +182,7 @@ export default function AdminLayout({ children }) {
           <button aria-label="Close menu" onClick={() => setMobileOpen(false)} className="text-white/70"><i className="fa-solid fa-xmark" /></button>
         </div>
         <nav className="p-3 space-y-5 overflow-y-auto h-[calc(100%-4rem)]">
-          {NAV.map(group => (
+          {visibleNav.map(group => (
             <div key={group.section}>
               <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-white/30">{group.section}</p>
               {group.items.map(item => (

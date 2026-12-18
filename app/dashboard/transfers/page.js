@@ -76,6 +76,8 @@ export default function TransfersPage() {
   }, []);
 
   // Initial load
+  // Load account and beneficiary records for the authenticated customer.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const sb = getSupabaseBrowserClient();
     if (!sb) { setLoading(false); return; }
@@ -115,6 +117,8 @@ export default function TransfersPage() {
   }, []);
 
   // FX calculation on amount / currency change
+  // Synchronize the FX quote with account, amount, and currency inputs.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const sender = accounts.find(a => a.id === form.senderAccountId);
     if (!sender || !form.amountDisplay) { setFxData(null); return; }
@@ -132,11 +136,13 @@ export default function TransfersPage() {
   }, [form.senderAccountId, form.amountDisplay, form.destinationCurrency, accounts]);
 
   // Auto-fill from beneficiary
+  // Populate the form when a saved beneficiary is selected.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     if (!form.beneficiaryId) return;
     const b = beneficiaries.find(x => x.id === form.beneficiaryId);
     if (!b) return;
-    if (b.recipient_type === 'internal' && b.SORELO_account_id) {
+    if (b.recipient_type === 'internal' && b.veltrix_account_id) {
       setTransferType('internal');
     } else {
       setTransferType('international');

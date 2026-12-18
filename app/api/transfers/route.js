@@ -38,11 +38,15 @@ export async function GET(request) {
     if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
     const { searchParams } = new URL(request.url);
-    const limit  = parseInt(searchParams.get('limit')  || '50', 10);
-    const offset = parseInt(searchParams.get('offset') || '0',  10);
+    const requestedLimit = Number.parseInt(searchParams.get('limit') || '50', 10);
+    const requestedOffset = Number.parseInt(searchParams.get('offset') || '0', 10);
+    const limit = Math.min(100, Math.max(1, Number.isFinite(requestedLimit) ? requestedLimit : 50));
+    const offset = Math.min(100000, Math.max(0, Number.isFinite(requestedOffset) ? requestedOffset : 0));
+    const search = (searchParams.get('search') || '').trim().slice(0, 100);
+    const status = (searchParams.get('status') || '').trim().toLowerCase();
 
-    const transfers = await getCustomerTransfers(user.id, limit, offset);
-    return NextResponse.json({ transfers });
+    const rows = await getCustomerTransfers(user.id, limit + 1, offset, { search, status });
+    return NextResponse.json({ transfers: rows.slice(0, limit), hasMore: rows.length > limit, limit, offset });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

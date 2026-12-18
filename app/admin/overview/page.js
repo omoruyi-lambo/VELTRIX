@@ -5,7 +5,11 @@ import Link from 'next/link';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
 const symbol = { GBP:'£', USD:'$', EUR:'€', JPY:'¥', INR:'₹', BRL:'R$' };
-const formatMinor = (minor, currency) => minor == null ? '—' : `${symbol[currency] || `${currency} `}${(minor / 100).toLocaleString('en-GB', { minimumFractionDigits:2, maximumFractionDigits:2 })}`;
+const formatMinor = (minor, currency) => {
+  if (minor == null) return '—';
+  const places = currency === 'JPY' ? 0 : 2;
+  return `${symbol[currency] || `${currency} `}${(minor / (10 ** places)).toLocaleString('en-GB', { minimumFractionDigits: places, maximumFractionDigits: places })}`;
+};
 
 export default function AdminOverviewPage() {
   const [data, setData] = useState(null);
@@ -26,6 +30,8 @@ export default function AdminOverviewPage() {
     setLoading(false);
   }, []);
 
+  // Populate the overview from the authenticated admin metrics endpoint.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
 
   if (loading) return <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">{[...Array(8)].map((_, i) => <div key={i} className="h-28 rounded-2xl border border-[#E4E9F0] bg-white" />)}</div>;
@@ -34,11 +40,11 @@ export default function AdminOverviewPage() {
   const totals = data?.totals || {};
   const cards = [
     { label:'Registered customers', value:totals.registeredCustomers ?? 0, icon:'fa-solid fa-users', href:'/admin/accounts' },
-    { label:'Active customers', value:totals.activeCustomers ?? 0, icon:'fa-solid fa-user-check', href:'/admin/accounts' },
-    { label:'Suspended customers', value:totals.suspendedCustomers ?? 0, icon:'fa-solid fa-user-slash', href:'/admin/accounts' },
+    { label:'Active accounts', value:totals.activeAccounts ?? 0, icon:'fa-solid fa-user-check', href:'/admin/accounts' },
     { label:'Total accounts', value:totals.totalAccounts ?? 0, icon:'fa-solid fa-wallet', href:'/admin/verification' },
     { label:'Pending transfers', value:totals.pendingTransfers ?? 0, icon:'fa-solid fa-clock', href:'/admin/transfers' },
-    { label:'Recent transfer activity', value:totals.totalTransferActivity ?? 0, icon:'fa-solid fa-arrow-right-arrow-left', href:'/admin/transfers' },
+    { label:'Completed transfers', value:totals.completedTransfers ?? 0, icon:'fa-solid fa-circle-check', href:'/admin/transfers' },
+    { label:'All transfers', value:totals.totalTransferActivity ?? 0, icon:'fa-solid fa-arrow-right-arrow-left', href:'/admin/transfers' },
     { label:'Pending support', value:totals.pendingSupport ?? 0, icon:'fa-solid fa-headset', href:'/admin/support' },
   ];
 
@@ -60,6 +66,17 @@ export default function AdminOverviewPage() {
             <p className="mt-1 text-xs font-medium text-[#52657A]">{card.label}</p>
           </Link>
         ))}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-[#E4E9F0] bg-white overflow-hidden">
+          <div className="border-b border-[#EDF0F5] px-5 py-4"><h2 className="text-sm font-bold text-[#14283D]">Simulated available balances</h2><p className="mt-1 text-xs text-[#52657A]">Grouped by currency; currencies are not combined.</p></div>
+          {Object.entries(totals.balancesByCurrency || {}).length === 0 ? <p className="px-5 py-8 text-sm text-[#52657A]">No balance records found.</p> : <div className="divide-y divide-[#EDF0F5]">{Object.entries(totals.balancesByCurrency).sort(([a],[b]) => a.localeCompare(b)).map(([currency, minor]) => <div key={currency} className="flex items-center justify-between px-5 py-3.5"><span className="text-sm font-semibold text-[#263B50]">{currency}</span><span className="text-sm font-bold text-[#14283D]">{formatMinor(minor, currency)}</span></div>)}</div>}
+        </section>
+        <section className="rounded-2xl border border-[#E4E9F0] bg-white overflow-hidden">
+          <div className="flex items-center justify-between border-b border-[#EDF0F5] px-5 py-4"><div><h2 className="text-sm font-bold text-[#14283D]">Recent registrations</h2><p className="mt-1 text-xs text-[#52657A]">Latest Supabase Auth users</p></div><Link href="/admin/accounts" className="text-xs font-semibold text-[#3B82A0]">Customers</Link></div>
+          {!data?.recentRegistrations?.length ? <p className="px-5 py-8 text-sm text-[#52657A]">No registrations found.</p> : <div className="divide-y divide-[#EDF0F5]">{data.recentRegistrations.map(customer => <div key={customer.id} className="flex items-center justify-between gap-3 px-5 py-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-[#14283D]">{customer.name}</p><p className="truncate text-xs text-[#52657A]">{customer.email}</p></div><time className="whitespace-nowrap text-xs text-[#52657A]">{customer.registeredAt ? new Date(customer.registeredAt).toLocaleDateString('en-GB') : '—'}</time></div>)}</div>}
+        </section>
       </div>
 
       <div className="rounded-2xl border border-[#E4E9F0] bg-white overflow-hidden">

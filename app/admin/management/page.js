@@ -11,6 +11,7 @@ export default function AdminManagementPage() {
   const [audit, setAudit] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [selected, setSelected] = useState(null);
   const [newRole, setNewRole] = useState('admin');
   const [reason, setReason] = useState('');
@@ -33,10 +34,14 @@ export default function AdminManagementPage() {
     setLoading(false);
   }, [getToken]);
 
+  // Load registered users and audit records after the authenticated request completes.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
 
   const changeRole = async () => {
     if (!selected || !reason.trim()) { setError('A confirmation reason is required.'); return; }
+    const confirmed = window.confirm(`Confirm changing ${selected.email}'s role to ${newRole}? This is recorded in the administrator audit history.`);
+    if (!confirmed) return;
     setSubmitting(true); setError('');
     try {
       const token = await getToken();
@@ -47,7 +52,7 @@ export default function AdminManagementPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Role change failed');
-      setSelected(null); setReason(''); await load(query);
+      setSelected(null); setReason(''); setNotice(`Role updated for ${selected.email}.`); await load(query);
     } catch (changeError) { setError(changeError.message); }
     finally { setSubmitting(false); }
   };
@@ -61,6 +66,7 @@ export default function AdminManagementPage() {
       </div>
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+      {notice && <div role="status" className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</div>}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <section className="rounded-2xl border border-[#E4E9F0] bg-white overflow-hidden">
