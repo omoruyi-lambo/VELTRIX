@@ -121,3 +121,5 @@ GRANT EXECUTE ON FUNCTION public.execute_sim_internal_transfer(
   TEXT, TEXT, UUID, UUID, UUID, TEXT, BIGINT, UUID, UUID, TEXT,
   TEXT, BIGINT, NUMERIC, BIGINT, BIGINT, TEXT, TEXT, UUID
 ) TO service_role;
+
+NOTIFY pgrst, 'reload schema';
