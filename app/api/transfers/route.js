@@ -21,8 +21,13 @@ async function getUser(supabase, request) {
 
 async function ensureReceiptForTransfer(supabase, transferId) {
   if (!transferId) return null;
-  const { data: transfer } = await supabase.from('sim_transfers').select('id, reference').eq('id', transferId).maybeSingle();
-  return transfer ? ensureTransactionReceipt(supabase, transfer) : null;
+  try {
+    const { data: transfer } = await supabase.from('sim_transfers').select('id, reference').eq('id', transferId).maybeSingle();
+    return transfer ? await ensureTransactionReceipt(supabase, transfer) : null;
+  } catch (error) {
+    console.error('[SORELO] Receipt record creation failed after transfer commit:', error.message);
+    return null;
+  }
 }
 
 /** GET /api/transfers */

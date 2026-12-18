@@ -447,6 +447,7 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
 );
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 -- No customer access — compliance/service-role only
+GRANT SELECT, INSERT ON TABLE public.audit_logs TO service_role;
 
 CREATE OR REPLACE FUNCTION public.prevent_audit_modification()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$

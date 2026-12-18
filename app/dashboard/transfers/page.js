@@ -65,6 +65,8 @@ export default function TransfersPage() {
   const [bankLookup, setBankLookup] = useState(null);
   const [bankLookupLoading, setBankLookupLoading] = useState(false);
   const [submissionIdempotencyKey, setSubmissionIdempotencyKey] = useState('');
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptError, setReceiptError] = useState('');
 
   const getToken = useCallback(async () => {
     const sb = getSupabaseBrowserClient();
@@ -210,7 +212,71 @@ export default function TransfersPage() {
   const handleReview = () => {
     const e = validate();
     if (e) { setError(e); return; }
+    setSubmissionIdempotencyKey(key => key || crypto.randomUUID());
+    setReceiptError('');
     setStep('review');
+  };
+
+  const fetchReceiptFile = async () => {
+    const token = await getToken();
+    if (!token || !result?.transferId) throw new Error('Your session expired. Sign in again to retrieve this receipt.');
+    const response = await fetch(`/api/receipts/${result.transferId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.error || 'Receipt could not be retrieved.');
+    }
+    return new File([await response.blob()], `SORELO-Receipt-${result.reference}.pdf`, { type: 'application/pdf' });
+  };
+
+  const handleReceiptDownload = async () => {
+    setReceiptBusy(true);
+    setReceiptError('');
+    try {
+      const file = await fetchReceiptFile();
+      const url = URL.createObjectURL(file);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = file.name;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (actionError) {
+      setReceiptError(actionError.message);
+    } finally {
+      setReceiptBusy(false);
+    }
+  };
+
+  const handleReceiptShare = async () => {
+    setReceiptBusy(true);
+    setReceiptError('');
+    try {
+      const file = await fetchReceiptFile();
+      if (!navigator.share || !navigator.canShare?.({ files: [file] })) {
+        throw new Error('PDF sharing is unavailable here. Download the receipt, then attach it in your preferred app.');
+      }
+      await navigator.share({
+        title: `SORELO receipt ${result.reference}`,
+        text: `SORELO simulated transfer receipt ${result.reference}`,
+        files: [file],
+      });
+    } catch (actionError) {
+      if (actionError.name !== 'AbortError') setReceiptError(actionError.message);
+    } finally {
+      setReceiptBusy(false);
+    }
+  };
+
+  const handleWhatsAppShare = () => {
+    const transferSummary = [
+      `SORELO simulated transfer ${result.reference}`,
+      `Amount: ${fmt(result.amountMinor, sender?.currency_code)}`,
+      `Recipient: ${result.recipientName}`,
+      `Status: Completed (simulation)`,
+      `Download the PDF receipt from the SORELO app before attaching it.`,
+    ].join('\n');
+    window.open(`https://wa.me/?text=${encodeURIComponent(transferSummary)}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleSubmit = async () => {
@@ -228,6 +294,7 @@ export default function TransfersPage() {
         description:         form.description || undefined,
         transferReference:   form.transferReference || undefined,
         beneficiaryId:       form.beneficiaryId || undefined,
+        idempotencyKey:       submissionIdempotencyKey || undefined,
         ...(transferType === 'internal' ? {
           recipientAccountId: recipientLookup.accountId,
           recipientName:      recipientLookup.accountHolder,
@@ -244,11 +311,21 @@ export default function TransfersPage() {
       const r    = await fetch('/api/transfers', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${tok}` }, body: JSON.stringify(payload) });
       const data = await r.json();
       if (!r.ok || data.error) throw new Error(data.error || 'Transfer failed.');
-      setResult({ ...data, recipientName: transferType === 'internal' ? recipientLookup?.accountHolder : form.recipientName, amountMinor: amount, fxData });
+      setResult({
+        ...data,
+        recipientName: transferType === 'internal' ? recipientLookup?.accountHolder : form.recipientName,
+        amountMinor: amount,
+        fxData: {
+          ...fxData,
+          feeMinor: data.feeMinor ?? fxData?.feeMinor,
+          totalDebitMinor: data.totalDebitMinor ?? fxData?.totalDebitMinor,
+          creditMinor: data.creditAmountMinor ?? fxData?.creditMinor,
+          rate: data.rate ?? fxData?.rate,
+        },
+      });
       setStep('success');
     } catch (e) {
       setError(e.message);
-      setStep('details');
     } finally { setSubmitting(false); }
   };
 
@@ -609,6 +686,23 @@ export default function TransfersPage() {
                 <span className="text-xs font-semibold text-[#071D36] text-right break-all">{value}</span>
               </div>
             ))}
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-[#071D36]">Save or share your receipt</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button type="button" onClick={handleReceiptDownload} disabled={receiptBusy} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#14283D] px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">
+                <i className={`fa-solid ${receiptBusy ? 'fa-spinner fa-spin' : 'fa-download'} text-xs`} /> Download PDF
+              </button>
+              <button type="button" onClick={handleReceiptShare} disabled={receiptBusy} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DCE3EC] px-4 py-3 text-sm font-semibold text-[#14283D] disabled:opacity-60">
+                <i className="fa-solid fa-share-nodes text-xs" /> Share PDF
+              </button>
+              <button type="button" onClick={handleWhatsAppShare} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DCE3EC] px-4 py-3 text-sm font-semibold text-[#14283D]">
+                <i className="fa-brands fa-whatsapp text-sm" /> WhatsApp summary
+              </button>
+            </div>
+            <p className="text-xs text-[#52657A]">WhatsApp shares a text summary only. Attach the downloaded PDF yourself; this action does not claim to send the file.</p>
+            {receiptError && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">{receiptError}</p>}
           </div>
 
           <div className="flex gap-3">
