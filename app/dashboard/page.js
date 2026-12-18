@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import EmptyState from '@/components/dashboard/EmptyState';
+import { SUPPORTED_CURRENCIES } from '@/lib/currencies';
 
 const QUICK_ACTIONS = [
   { label: 'Transfer Money', href: '/dashboard/transfers', icon: 'fa-solid fa-arrow-right-arrow-left', color: 'bg-[#14283D]', text: 'text-white' },
@@ -57,6 +58,10 @@ export default function DashboardPage() {
   const [dataError,     setDataError]     = useState('');
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [copiedAccount, setCopiedAccount] = useState('');
+  const [displayCurrency, setDisplayCurrency] = useState('GBP');
+  const [convertedBalances, setConvertedBalances] = useState({});
+  const [conversionLoading, setConversionLoading] = useState(false);
+  const [conversionError, setConversionError] = useState('');
 
   // Load the authenticated customer's profile, accounts, balances, and activity.
   useEffect(() => {
@@ -120,6 +125,33 @@ export default function DashboardPage() {
     load();
   }, []);
 
+  // Convert the separately held account balances for dashboard valuation only.
+  // Native balances remain authoritative and are never overwritten by this view.
+  useEffect(() => {
+    const payableAccounts = accounts.filter(account => Number.isSafeInteger(Number(simBalances[account.id])) && Number(simBalances[account.id]) > 0);
+    const zeroBalances = Object.fromEntries(accounts.filter(account => Number(simBalances[account.id]) === 0).map(account => [account.id, { minor: 0, rate: 1, provider: 'same currency', publicationDate: null }]));
+    if (!payableAccounts.length) { setConvertedBalances(zeroBalances); return; }
+    let cancelled = false;
+    async function convertBalances() {
+      setConversionLoading(true);
+      setConversionError('');
+      const results = await Promise.all(payableAccounts.map(async account => {
+        const amount = Number(simBalances[account.id]);
+        const response = await fetch(`/api/transfers/fx?from=${account.currency_code}&to=${displayCurrency}&amount=${Math.trunc(amount)}`);
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || `Unable to value the ${account.currency_code} account.`);
+        return [account.id, { minor: body.creditMinor, rate: body.rate, provider: body.provider, publicationDate: body.publicationDate }];
+      }));
+      if (!cancelled) setConvertedBalances({ ...zeroBalances, ...Object.fromEntries(results) });
+      setConversionLoading(false);
+    }
+    convertBalances().catch(error => {
+      if (!cancelled) { setConvertedBalances({}); setConversionError(error.message); }
+      setConversionLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [accounts, simBalances, displayCurrency]);
+
   const firstName = profile?.first_name || user?.user_metadata?.first_name || 'there';
   const balancesByCurrency = accounts.reduce((totals, account) => {
     const balance = simBalances[account.id];
@@ -128,6 +160,7 @@ export default function DashboardPage() {
     }
     return totals;
   }, {});
+  const convertedTotalMinor = Object.values(convertedBalances).reduce((total, item) => total + Number(item.minor || 0), 0);
 
   if (loading) {
     return (
@@ -168,11 +201,11 @@ export default function DashboardPage() {
 
       <section className="rounded-2xl border border-[#E4E9F0] bg-white p-5 sm:p-6" aria-label="Available balances by currency">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-sm font-bold text-[#172536]">Total available balance</h2><p className="mt-1 text-xs text-[#52657A]">Balances are shown separately by currency.</p></div>
-          <button type="button" onClick={() => setBalanceVisible(visible => !visible)} aria-pressed={!balanceVisible} className="inline-flex items-center gap-2 rounded-lg border border-[#DCE3EC] px-3 py-2 text-xs font-semibold text-[#263B50]">
-            <i className={`fa-solid ${balanceVisible ? 'fa-eye-slash' : 'fa-eye'}`} />{balanceVisible ? 'Hide balances' : 'Show balances'}
-          </button>
+          <div><h2 className="text-sm font-bold text-[#172536]">Account balances</h2><p className="mt-1 text-xs text-[#52657A]">Native balances remain separate by currency.</p></div>
+          <div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-xs font-semibold text-[#263B50]">Display value in<select value={displayCurrency} onChange={event => setDisplayCurrency(event.target.value)} className="rounded-lg border border-[#DCE3EC] px-2 py-2 text-xs font-semibold"><option value="">Select</option>{SUPPORTED_CURRENCIES.map(currency => <option key={currency} value={currency}>{currency}</option>)}</select></label><button type="button" onClick={() => setBalanceVisible(visible => !visible)} aria-pressed={!balanceVisible} className="inline-flex items-center gap-2 rounded-lg border border-[#DCE3EC] px-3 py-2 text-xs font-semibold text-[#263B50]"><i className={`fa-solid ${balanceVisible ? 'fa-eye-slash' : 'fa-eye'}`} />{balanceVisible ? 'Hide balances' : 'Show balances'}</button></div>
         </div>
+        <div className="mt-4 rounded-xl border border-[#DCECF7] bg-[#F4FBFD] px-4 py-3"><p className="text-xs font-semibold uppercase tracking-wider text-[#52657A]">Estimated total in {displayCurrency}</p><p className="mt-1 text-2xl font-bold text-[#14283D]">{conversionLoading ? 'Calculating…' : convertedBalances && Object.keys(convertedBalances).length ? (balanceVisible ? formatMinor(convertedTotalMinor, displayCurrency) : '••••••') : 'Unavailable'}</p><p className="mt-1 text-xs text-[#52657A]">Frankfurter reference-rate valuation, not a guaranteed bank settlement value.</p></div>
+        {conversionError && <div role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{conversionError} Native account balances remain available below.</div>}
         {Object.keys(balancesByCurrency).length === 0 ? <p className="mt-4 text-sm text-[#52657A]">Balance information is currently unavailable.</p> : (
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {Object.entries(balancesByCurrency).sort(([a],[b]) => a.localeCompare(b)).map(([currency, total]) => (
@@ -254,6 +287,7 @@ export default function DashboardPage() {
                     <div className="bg-[#F0F3F8] rounded-xl px-3 py-2 mb-3">
                       <p className="text-[10px] text-[#52657A] uppercase tracking-wider">Balance</p>
                       <p className="text-sm font-bold text-[#071D36]">{balanceVisible ? formatMinor(bal, acc.currency_code) : '••••••'}</p>
+                      {convertedBalances[acc.id] && acc.currency_code !== displayCurrency && <p className="mt-1 text-[10px] text-[#52657A]">≈ {balanceVisible ? formatMinor(convertedBalances[acc.id].minor, displayCurrency) : '••••••'} at reference rate</p>}
                     </div>
                   ) : null}
                   <Link href="/dashboard/accounts" className="text-xs font-semibold text-[#2687B4] hover:text-[#1a6a9a] transition-colors flex items-center gap-1">
