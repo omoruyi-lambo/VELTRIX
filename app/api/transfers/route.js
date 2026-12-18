@@ -8,7 +8,7 @@ import {
 } from '@/lib/db/simTransfers';
 import { generateIdempotencyKey } from '@/lib/db/idempotency';
 import { ensureTransactionReceipt } from '@/lib/receipts';
-import { INTERNATIONAL_DESTINATIONS, validateIban, validateSwift } from '@/lib/internationalTransfers';
+import { INTERNATIONAL_DESTINATIONS, getRecipientRequirements, validateIbanForCountry, validateRecipientBankDetails } from '@/lib/internationalTransfers';
 import { sendSoreloEmail } from '@/lib/email/resendService';
 import { transactionTemplate } from '@/lib/email/templates';
 import { isSupportedCurrency } from '@/lib/currencies';
@@ -78,6 +78,9 @@ export async function POST(request) {
       recipientIban,
       recipientBic,
       recipientRoutingCode,
+      recipientInstitutionNumber,
+      recipientTransitNumber,
+      recipientRoutingType,
       recipientBankAddress,
       recipientBankCountry,
       bankIdentification,
@@ -159,36 +162,30 @@ export async function POST(request) {
     // International
     if (!recipientName?.trim()) return NextResponse.json({ error: 'recipientName required' }, { status: 400 });
 
-    // Validate recipient's IBAN and BIC if provided
-    if (recipientIban && !validateIban(recipientIban)) {
-      return NextResponse.json({ error: 'Invalid IBAN format' }, { status: 400 });
-    }
-    if (recipientBic && !validateSwift(recipientBic)) {
-      return NextResponse.json({ error: 'Invalid BIC/SWIFT format' }, { status: 400 });
-    }
-
     const destinationEntry = Object.entries(INTERNATIONAL_DESTINATIONS).find(([code, config]) =>
-      code === recipientBankCountry || code === recipientCountry || config.name === recipientCountry
+      code === String(recipientBankCountry || '').toUpperCase() || code === String(recipientCountry || '').toUpperCase() || config.name === recipientCountry
     );
     const destinationConfig = destinationEntry?.[1];
     if (!destinationConfig) return NextResponse.json({ error: 'Unsupported destination country' }, { status: 400 });
     if (destinationConfig.currency && destinationCurrency !== destinationConfig.currency) {
       return NextResponse.json({ error: `Destination currency must be ${destinationConfig.currency}` }, { status: 400 });
     }
-    if (destinationConfig.iban && !validateIban(recipientIban)) {
+    // External domestic routes may use a local account number plus routing code
+    // (for example, a UK account number plus sort code). International routes to
+    // IBAN countries still require an IBAN.
+    const requirements = getRecipientRequirements(destinationEntry[0], transferType);
+    const ibanRequired = requirements.ibanRequired;
+    if (ibanRequired && !validateIbanForCountry(recipientIban, destinationEntry[0])) {
       return NextResponse.json({ error: 'A valid recipient IBAN is required' }, { status: 400 });
     }
-    if (destinationConfig.swiftRequired && !validateSwift(recipientBic) && !bankDirectoryId) {
-      return NextResponse.json({ error: 'A valid SWIFT/BIC is required' }, { status: 400 });
-    }
-    if (destinationConfig.routingRequired && !recipientRoutingCode?.trim() && !bankDirectoryId) {
-      return NextResponse.json({ error: `${destinationConfig.routingLabel} is required` }, { status: 400 });
-    }
-    if (!destinationConfig.iban && !recipientAccountNumber?.trim() && !recipientIban?.trim()) {
-      return NextResponse.json({ error: `${destinationConfig.accountLabel} is required` }, { status: 400 });
-    }
-    if (!destinationConfig.iban && recipientAccountNumber && !destinationConfig.accountPattern.test(recipientAccountNumber.trim())) {
-      return NextResponse.json({ error: `Invalid ${destinationConfig.accountLabel.toLowerCase()} format` }, { status: 400 });
+    if (!bankDirectoryId) {
+      const detailError = validateRecipientBankDetails({
+        countryCode: destinationEntry[0], transferType,
+        accountNumber: recipientAccountNumber, iban: recipientIban, bic: recipientBic,
+        routingCode: recipientRoutingCode, institutionNumber: recipientInstitutionNumber,
+        transitNumber: recipientTransitNumber, routingType: recipientRoutingType,
+      });
+      if (detailError) return NextResponse.json({ error: detailError }, { status: 400 });
     }
 
     // Never trust bank details or identifiers supplied by the browser. If a directory
@@ -223,12 +220,22 @@ export async function POST(request) {
       if (bank.swiftBic && !recipientBic) recipientBic = bank.swiftBic;
       if (bank.branchAddress && !recipientBankAddress) recipientBankAddress = bank.branchAddress;
     }
-    if (destinationConfig.swiftRequired && !validateSwift(recipientBic)) {
-      return NextResponse.json({ error: 'A valid SWIFT/BIC is required' }, { status: 400 });
-    }
-    if (destinationConfig.routingRequired && !recipientRoutingCode?.trim()) {
-      return NextResponse.json({ error: `${destinationConfig.routingLabel} is required` }, { status: 400 });
-    }
+    const finalDetailError = validateRecipientBankDetails({
+      countryCode: destinationEntry[0], transferType,
+      accountNumber: recipientAccountNumber, iban: recipientIban, bic: recipientBic,
+      routingCode: recipientRoutingCode, institutionNumber: recipientInstitutionNumber,
+      transitNumber: recipientTransitNumber, routingType: recipientRoutingType,
+    });
+    if (finalDetailError) return NextResponse.json({ error: finalDetailError }, { status: 400 });
+
+    resolvedBankIdentification = {
+      ...(resolvedBankIdentification || {}),
+      routingDetails: {
+        institutionNumber: recipientInstitutionNumber || null,
+        transitNumber: recipientTransitNumber || null,
+        routingType: recipientRoutingType || null,
+      },
+    };
 
     const result = await executeInternationalSimTransfer({
       senderUserId:          user.id,

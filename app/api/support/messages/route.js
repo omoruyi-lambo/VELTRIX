@@ -73,7 +73,7 @@ export async function POST(request) {
     // Verify ownership
     const { data: conv } = await supabase
       .from('support_conversations')
-      .select('id, status')
+      .select('id, status, requires_human')
       .eq('id', conversationId)
       .eq('user_id', user.id)
       .maybeSingle();
@@ -103,7 +103,7 @@ export async function POST(request) {
       .from('support_conversations')
       .update({
         last_message_at: new Date().toISOString(),
-        status:          conv.status === 'pending' ? 'pending' : 'open',
+        status:          conv.requires_human ? 'waiting' : (conv.status === 'pending' ? 'pending' : 'open'),
       })
       .eq('id', conversationId);
 

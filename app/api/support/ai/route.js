@@ -98,7 +98,7 @@ async function tryGetUser(token) {
   }
 }
 
-async function trySaveConversation(userId, message, aiReply, conversationId) {
+async function trySaveConversation(userId, message, aiReply, conversationId, handover = false) {
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -149,9 +149,21 @@ async function trySaveConversation(userId, message, aiReply, conversationId) {
       metadata:        { type: 'ai_response', model: 'llama-3.3-70b-versatile' },
     }).select('id').single();
 
-    // Update last_message_at
+    // A handover detected by the AI must enter the same admin queue as an
+    // explicit "request a human" action. Otherwise the customer sees a handover
+    // message while the admin inbox still treats the conversation as AI-only.
+    const conversationUpdate = {
+      last_message_at: new Date().toISOString(),
+      ...(handover ? {
+        requires_human: true,
+        status: 'waiting',
+        ai_handled: false,
+        channel: 'chat',
+      } : {}),
+    };
+
     await sb.from('support_conversations')
-      .update({ last_message_at: new Date().toISOString() })
+      .update(conversationUpdate)
       .eq('id', convId);
 
     return { conversationId: convId, messageId: aiMsg?.id };
@@ -210,7 +222,7 @@ export async function POST(request) {
   // ── Step 5: Handover detection ────────────────────────────────────────────
   if (detectHandover(message)) {
     const handoverReply = "I've added you to the queue for a human support agent. They'll be with you shortly — your conversation will be shared with them so you won't need to repeat yourself.";
-    const saved = await trySaveConversation(user?.id, message, handoverReply, conversationId);
+    const saved = await trySaveConversation(user?.id, message, handoverReply, conversationId, true);
     return NextResponse.json({
       reply:          handoverReply,
       handover:       true,

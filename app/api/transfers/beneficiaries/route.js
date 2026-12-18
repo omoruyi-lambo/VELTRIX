@@ -39,7 +39,8 @@ export async function POST(request) {
     const body = await request.json().catch(() => ({}));
     const { nickname, recipientName, recipientType, bankName, accountNumber,
             sortCode, iban, bic, currencyCode, countryCode, SORELOAccountId,
-            bankDirectoryId, bankCode, bankProvider, paymentMethod } = body;
+            bankDirectoryId, bankCode, bankProvider, paymentMethod,
+            institutionNumber, transitNumber, routingType } = body;
 
     if (!nickname?.trim())       return NextResponse.json({ error: 'Nickname required' }, { status: 400 });
     if (!recipientName?.trim())  return NextResponse.json({ error: 'Recipient name required' }, { status: 400 });
@@ -65,6 +66,9 @@ export async function POST(request) {
           bankCode: bankCode || sortCode || null,
           bankProvider: bankProvider || null,
           paymentMethod: paymentMethod || null,
+          institutionNumber: institutionNumber || null,
+          transitNumber: transitNumber || null,
+          routingType: routingType || null,
         },
       })
       .select('*')

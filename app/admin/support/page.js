@@ -7,6 +7,7 @@ const STATUS_TABS = [
   { key: 'all',     label: 'All' },
   { key: 'open',    label: 'Open' },
   { key: 'pending', label: 'Pending' },
+  { key: 'waiting', label: 'Waiting' },
   { key: 'active',  label: 'Active' },
   { key: 'closed',  label: 'Closed' },
 ];
@@ -45,6 +46,7 @@ export default function AdminSupportPage() {
   const [search,        setSearch]        = useState('');
   const [profiles,      setProfiles]      = useState({});
   const [unreadTotal,   setUnreadTotal]   = useState(0);
+  const [error,         setError]         = useState('');
   const messagesEndRef = useRef(null);
   const supabase       = getSupabaseBrowserClient();
 
@@ -60,7 +62,12 @@ export default function AdminSupportPage() {
     if (!tok) return;
     const response = await fetch('/api/admin/support', { headers: { Authorization: `Bearer ${tok}` } });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) { setLoading(false); return; }
+    if (!response.ok) {
+        setError(data.error || 'Unable to load support conversations.');
+        setLoading(false);
+        return;
+    }
+    setError('');
     const convs = data.conversations || [];
     setConversations(convs);
     setLoading(false);
@@ -174,6 +181,11 @@ export default function AdminSupportPage() {
 
       {/* Left — conversation list */}
       <div className="w-80 flex-shrink-0 bg-white rounded-2xl border border-[#e4e9f0] flex flex-col overflow-hidden">
+        {error && (
+          <div className="px-4 py-2 text-xs text-red-700 bg-red-50 border-b border-red-100">
+            {error}
+          </div>
+        )}
         {/* Header */}
         <div className="px-4 py-3.5 border-b border-[#f0f3f8]">
           <div className="flex items-center justify-between mb-3">

@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback } from 'react';
 import PageHeader from '@/components/dashboard/PageHeader';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import Link from 'next/link';
-import { INTERNATIONAL_DESTINATIONS, validateIban, validateSwift } from '@/lib/internationalTransfers';
+import { INTERNATIONAL_DESTINATIONS, getRecipientRequirements, validateRecipientBankDetails } from '@/lib/internationalTransfers';
 import { SUPPORTED_CURRENCIES, CURRENCY_CONFIG, formatMinor } from '@/lib/currencies';
 
 const CURRENCIES = SUPPORTED_CURRENCIES;
@@ -56,6 +56,9 @@ export default function TransfersPage() {
     recipientBic:           '',
     recipientCountryCode:   '',
     recipientRoutingCode:   '',
+    recipientInstitutionNumber: '',
+    recipientTransitNumber: '',
+    recipientRoutingType:   '',
     recipientBankAddress:   '',
   });
 
@@ -162,6 +165,9 @@ export default function TransfersPage() {
         recipientIban:          b.iban || '',
         recipientBic:           b.bic || '',
         recipientRoutingCode:   b.sort_code || '',
+        recipientInstitutionNumber: b.metadata?.institutionNumber || '',
+        recipientTransitNumber: b.metadata?.transitNumber || '',
+        recipientRoutingType: b.metadata?.routingType || '',
         destinationCurrency:    b.currency_code,
       }));
     }
@@ -209,7 +215,7 @@ export default function TransfersPage() {
 
   const handleCountryChange = (event) => {
     const code = event.target.value;
-    setForm(f => ({ ...f, recipientCountryCode: code, recipientCountry: INTERNATIONAL_DESTINATIONS[code]?.name || '', destinationCurrency: INTERNATIONAL_DESTINATIONS[code]?.currency || f.destinationCurrency, recipientBankName: '', recipientBic: '', recipientRoutingCode: '', recipientIban: '' }));
+    setForm(f => ({ ...f, recipientCountryCode: code, recipientCountry: INTERNATIONAL_DESTINATIONS[code]?.name || '', destinationCurrency: INTERNATIONAL_DESTINATIONS[code]?.currency || f.destinationCurrency, recipientBankName: '', recipientBic: '', recipientRoutingCode: '', recipientInstitutionNumber: '', recipientTransitNumber: '', recipientRoutingType: '', recipientIban: '', recipientAccountNumber: '' }));
     setSelectedBank(null);
     setDirectoryBanks([]);
     setDirectoryError('');
@@ -263,6 +269,19 @@ export default function TransfersPage() {
     if (transferType === 'internal' && !recipientLookup) return 'Please look up a valid recipient account number.';
     if (transferType === 'internal' && recipientLookup && form.destinationCurrency !== recipientLookup.currencyCode) return `This recipient account accepts ${recipientLookup.currencyCode}.`;
     if (transferType !== 'internal' && !form.recipientName?.trim()) return 'Please enter the recipient name.';
+    if (transferType !== 'internal') {
+      return validateRecipientBankDetails({
+        countryCode: form.recipientCountryCode,
+        transferType,
+        accountNumber: form.recipientAccountNumber,
+        iban: form.recipientIban,
+        bic: form.recipientBic,
+        routingCode: form.recipientRoutingCode,
+        routingType: form.recipientRoutingType,
+        institutionNumber: form.recipientInstitutionNumber,
+        transitNumber: form.recipientTransitNumber,
+      });
+    }
     return null;
   };
 
@@ -363,11 +382,14 @@ export default function TransfersPage() {
           recipientIban:          form.recipientIban || undefined,
           recipientBic:           form.recipientBic || undefined,
           recipientRoutingCode:   form.recipientRoutingCode || undefined,
+          recipientInstitutionNumber: form.recipientInstitutionNumber || undefined,
+          recipientTransitNumber: form.recipientTransitNumber || undefined,
+          recipientRoutingType: form.recipientRoutingType || undefined,
           bankDirectoryId:        selectedBank?.id || undefined,
           bankCode:               selectedBank?.bankCode || undefined,
           bankProvider:           selectedBank?.provider || undefined,
           paymentMethod:          selectedBank?.supportedTransferMethods?.[0] || transferType,
-          bankIdentification: selectedBank ? { status: 'directory_selected', source: selectedBank.provider, directoryId: selectedBank.id, bankCode: selectedBank.bankCode, paymentMethod: selectedBank.supportedTransferMethods?.[0] || transferType } : undefined,
+          bankIdentification: selectedBank ? { status: 'directory_selected', source: selectedBank.provider, directoryId: selectedBank.id, bankCode: selectedBank.bankCode, paymentMethod: selectedBank.supportedTransferMethods?.[0] || transferType, routingDetails: { institutionNumber: form.recipientInstitutionNumber || null, transitNumber: form.recipientTransitNumber || null, routingType: form.recipientRoutingType || null } } : { routingDetails: { institutionNumber: form.recipientInstitutionNumber || null, transitNumber: form.recipientTransitNumber || null, routingType: form.recipientRoutingType || null } },
         }),
       };
 
@@ -397,7 +419,7 @@ export default function TransfersPage() {
     setSavingBenef(true);
     try {
       const tok = await getToken();
-      const r   = await fetch('/api/transfers/beneficiaries', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${tok}` }, body: JSON.stringify({ nickname: newBenef.nickname, recipientName: newBenef.recipientName, recipientType:'external', bankName: newBenef.bankName||undefined, accountNumber: newBenef.accountNumber||undefined, iban: newBenef.iban||undefined, bic: newBenef.bic||undefined, currencyCode: newBenef.currencyCode, countryCode: newBenef.countryCode||undefined, bankDirectoryId: selectedBank?.id, bankCode: selectedBank?.bankCode, bankProvider: selectedBank?.provider, paymentMethod: selectedBank?.supportedTransferMethods?.[0] || transferType }) });
+      const r   = await fetch('/api/transfers/beneficiaries', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${tok}` }, body: JSON.stringify({ nickname: newBenef.nickname, recipientName: newBenef.recipientName, recipientType:'external', bankName: form.recipientBankName || newBenef.bankName || undefined, accountNumber: form.recipientAccountNumber || newBenef.accountNumber || undefined, iban: form.recipientIban || newBenef.iban || undefined, bic: form.recipientBic || newBenef.bic || undefined, currencyCode: form.destinationCurrency || newBenef.currencyCode, countryCode: form.recipientCountryCode || newBenef.countryCode || undefined, bankDirectoryId: selectedBank?.id, bankCode: selectedBank?.bankCode, bankProvider: selectedBank?.provider, paymentMethod: selectedBank?.supportedTransferMethods?.[0] || transferType, institutionNumber: form.recipientInstitutionNumber || undefined, transitNumber: form.recipientTransitNumber || undefined, routingType: form.recipientRoutingType || undefined }) });
       const d = await r.json();
       if (d.beneficiary) { setBeneficiaries(p => [d.beneficiary, ...p]); setShowBenefForm(false); setNewBenef({ nickname:'', recipientName:'', bankName:'', accountNumber:'', iban:'', bic:'', currencyCode:'GBP', countryCode:'' }); }
     } finally { setSavingBenef(false); }
@@ -406,7 +428,7 @@ export default function TransfersPage() {
   const resetForm = () => {
     setStep('details'); setResult(null); setError(''); setFxData(null);
     setRecipientNumber(''); setRecipientLookup(null); setLookupError('');
-    setForm(f => ({ ...f, amountDisplay:'', recipientName:'', recipientAccountNumber:'', recipientBankName:'', recipientCountry:'', recipientIban:'', recipientBic:'', beneficiaryId:'', description:'', transferReference:'' }));
+    setForm(f => ({ ...f, amountDisplay:'', recipientName:'', recipientAccountNumber:'', recipientBankName:'', recipientCountry:'', recipientIban:'', recipientBic:'', recipientRoutingCode:'', recipientInstitutionNumber:'', recipientTransitNumber:'', recipientRoutingType:'', beneficiaryId:'', description:'', transferReference:'' }));
   };
 
   if (loading) {
@@ -435,14 +457,16 @@ export default function TransfersPage() {
   }
 
   const destination = INTERNATIONAL_DESTINATIONS[form.recipientCountryCode];
+  const requirements = getRecipientRequirements(form.recipientCountryCode, transferType);
+  const ibanRequired = requirements?.ibanRequired;
   const visibleDirectoryBanks = directoryBanks;
   const recipientFields = [
     { key:'recipientName', label:'Beneficiary Name', placeholder:'John Smith', required:true },
     { key:'recipientBankName', label:'Bank Name', placeholder:'Select or enter a bank' },
-    ...(destination?.iban
+    ...(ibanRequired
       ? [{ key:'recipientIban', label:'IBAN', placeholder:'e.g. DE89370400440532013000' }]
       : [{ key:'recipientAccountNumber', label:destination?.accountLabel || 'Account number', placeholder:'Enter account number' }]),
-    ...((destination?.iban || destination?.swiftRequired)
+    ...((ibanRequired || requirements?.swiftRequiredForTransfer)
       ? [{ key:'recipientBic', label:'SWIFT/BIC', placeholder:'e.g. DEUTDEFF' }]
       : []),
   ];
@@ -577,7 +601,36 @@ export default function TransfersPage() {
                     </>
                   )}
                 </div>
-                {destination?.routingRequired && <div className="space-y-1.5"><label className="text-sm font-medium text-[#071D36]">{destination.routingLabel} <span className="text-[#2687B4]">*</span></label><input value={form.recipientRoutingCode} onChange={setF('recipientRoutingCode')} className={inputCls} placeholder={destination.routingLabel} /></div>}
+                {requirements?.routingFields?.includes('institutionNumber') ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-[#071D36]">Institution number <span className="text-[#2687B4]">*</span></label>
+                      <input inputMode="numeric" maxLength={3} value={form.recipientInstitutionNumber} onChange={setF('recipientInstitutionNumber')} className={inputCls} placeholder="3 digits" />
+                      <p className="text-[11px] text-[#52657A]">Canadian institution number</p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-[#071D36]">Transit number <span className="text-[#2687B4]">*</span></label>
+                      <input inputMode="numeric" maxLength={5} value={form.recipientTransitNumber} onChange={setF('recipientTransitNumber')} className={inputCls} placeholder="5 digits" />
+                      <p className="text-[11px] text-[#52657A]">Canadian branch transit number</p>
+                    </div>
+                  </>
+                ) : requirements?.routingRequired ? (
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-[#071D36]">{requirements.routingLabel} <span className="text-[#2687B4]">*</span></label>
+                    <input inputMode="numeric" value={form.recipientRoutingCode} onChange={setF('recipientRoutingCode')} className={inputCls} placeholder={requirements.routingHint || requirements.routingLabel} />
+                    <p className="text-[11px] text-[#52657A]">{requirements.routingHint || 'Enter the routing details supplied by the recipient bank.'}</p>
+                  </div>
+                ) : null}
+                {requirements?.routingTypeOptions?.length ? (
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-[#071D36]">Routing type <span className="text-[#2687B4]">*</span></label>
+                    <select value={form.recipientRoutingType} onChange={setF('recipientRoutingType')} className={inputCls}>
+                      <option value="">Select routing type</option>
+                      {requirements.routingTypeOptions.map(type => <option key={type} value={type}>{type}</option>)}
+                    </select>
+                    <p className="text-[11px] text-[#52657A]">Choose the recipient bank’s supported domestic route.</p>
+                  </div>
+                ) : null}
               </div>
             </div>
           )}
