@@ -548,6 +548,7 @@ export default function TransfersPage() {
                   <span className="text-[#071D36]">1 {sender?.currency_code} = {fxData.rate?.toFixed(4)} {form.destinationCurrency}</span>
                 </div>
               )}
+              {fxData.referenceRate && <p className="text-xs text-[#52657A]">Reference rate from {fxData.provider}, published {fxData.publicationDate}. It is not a guaranteed bank execution rate.</p>}
               <div className="flex justify-between text-sm">
                 <span className="text-[#52657A]">Transfer fee ({fxData.feePercent}%)</span>
                 <span className="text-[#071D36]">{fmt(fxData.feeMinor, sender?.currency_code)}</span>
@@ -634,6 +635,7 @@ export default function TransfersPage() {
               ...(sender?.currency_code !== form.destinationCurrency
                 ? [{ label:'Exchange rate', value: `1 ${sender?.currency_code} = ${fxData.rate?.toFixed(4)} ${form.destinationCurrency}` }]
                 : []),
+              ...(fxData.referenceRate ? [{ label:'Rate source', value: `${fxData.provider} reference rate · published ${fxData.publicationDate}` }] : []),
               { label:`Fee (${fxData.feePercent}%)`, value: fmt(fxData.feeMinor, sender?.currency_code) },
               { label:'Total charged',       value: fmt(fxData.totalDebitMinor, sender?.currency_code), bold:true },
               { label:'Recipient receives',  value: fmt(fxData.creditMinor, form.destinationCurrency), bold:true, green:true },

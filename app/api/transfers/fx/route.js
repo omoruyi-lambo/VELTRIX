@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from 'next/server';
 import { isSupportedCurrency } from '@/lib/currencies';
 import { getConfiguredFxRate } from '@/lib/services/fxRates';
+import { calculateTransferAmounts } from '@/lib/db/simTransfers';
 
 /**
  * GET /api/transfers/fx?from=GBP&to=USD&amount=10000
@@ -34,6 +35,11 @@ export async function GET(request) {
         totalDebitMinor,
         creditMinor:      amount,
         provider:         quote.provider,
+        publicationDate:  quote.publicationDate,
+        publishedAt:      quote.publishedAt,
+        retrievedAt:      quote.retrievedAt,
+        rateStatus:       quote.status,
+        referenceRate:    false,
         notice:            'Rate locked when you confirm this transfer.',
       });
     }
@@ -42,9 +48,7 @@ export async function GET(request) {
     const feePercent = quote.feePercent;
 
     // Integer arithmetic only — no floating-point accumulation
-    const feeMinor        = Math.floor((amount * feePercent) / 100);
-    const totalDebitMinor = amount + feeMinor;
-    const creditMinor     = Math.floor(amount * rate);
+    const { feeMinor, totalDebitMinor, creditAmountMinor: creditMinor } = calculateTransferAmounts(amount, from, to, rate, feePercent);
 
     return NextResponse.json({
       from, to, rate, feePercent,
@@ -53,9 +57,15 @@ export async function GET(request) {
       totalDebitMinor,
       creditMinor,
       provider:      quote.provider,
+      publicationDate: quote.publicationDate,
+      publishedAt:   quote.publishedAt,
+      retrievedAt:   quote.retrievedAt,
+      rateStatus:    quote.status,
+      referenceRate: true,
       notice:        'Rate locked when you confirm this transfer.',
     });
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    const status = err.code === 'FX_UNSUPPORTED' ? 400 : err.code === 'FX_STALE' ? 503 : 502;
+    return NextResponse.json({ error: err.message }, { status });
   }
 }

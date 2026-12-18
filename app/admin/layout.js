@@ -14,6 +14,7 @@ const NAV = [
       { label: 'Overview', href: '/admin/overview', icon: 'fa-solid fa-chart-simple' },
       { label: 'Balance Management', href: '/admin/balance',      icon: 'fa-solid fa-scale-balanced' },
       { label: 'Deposit Requests', href: '/admin/deposits', icon: 'fa-solid fa-money-bill-transfer' },
+      { label: 'Exchange Rates', href: '/admin/exchange-rates', icon: 'fa-solid fa-chart-line' },
     ],
   },
   {

@@ -20,6 +20,7 @@ const NAV = [
       { label: 'My Accounts',   href: '/dashboard/accounts',      icon: 'fa-solid fa-wallet' },
       { label: 'Transactions',  href: '/dashboard/transactions',  icon: 'fa-solid fa-list-ul' },
       { label: 'Transfers',     href: '/dashboard/transfers',     icon: 'fa-solid fa-arrow-right-arrow-left' },
+      { label: 'Exchange rates',href: '/dashboard/exchange-rates', icon: 'fa-solid fa-chart-line' },
       { label: 'Beneficiaries', href: '/dashboard/beneficiaries', icon: 'fa-solid fa-address-book' },
     ],
   },

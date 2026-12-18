@@ -1,0 +1,10 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
+
+export default function AdminExchangeRatesPage() {
+  const [health, setHealth] = useState(null); const [error, setError] = useState('');
+  useEffect(() => { (async () => { const sb = getSupabaseBrowserClient(); const { data } = await sb.auth.getSession(); const response = await fetch('/api/admin/exchange-rates', { headers: { Authorization: `Bearer ${data?.session?.access_token || ''}` } }); const body = await response.json(); if (!response.ok) setError(body.error || 'Unable to load rate health.'); else setHealth(body); })().catch(() => setError('Unable to load rate health.')); }, []);
+  return <div className="space-y-5"><div><h1 className="text-xl font-bold text-[#172536]">Exchange Rates</h1><p className="text-sm text-[#52657A]">Frankfurter reference rates and provider health. Rates are read-only.</p></div>{error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}{health && <><div className={`rounded-xl border px-4 py-3 text-sm ${health.healthy ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{health.healthy ? 'Provider healthy' : 'One or more rates are unavailable or stale'} · {health.provider} · checked {new Date(health.checkedAt).toLocaleString('en-GB')}</div><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">{health.rates.map(rate => <div key={`${rate.from}-${rate.to}`} className="bg-white rounded-2xl border border-[#e4e9f0] p-4"><div className="flex justify-between"><p className="font-semibold text-[#172536]">{rate.from} → {rate.to}</p><span className={`text-xs ${rate.ok ? 'text-green-700' : 'text-red-700'}`}>{rate.ok ? 'Current' : rate.status}</span></div><p className="text-2xl font-bold text-[#14283D] mt-3">{rate.ok ? rate.rate : '—'}</p><p className="text-xs text-[#52657A] mt-2">Published: {rate.publicationDate || '—'}</p></div>)}</div></>}</div>;
+}
