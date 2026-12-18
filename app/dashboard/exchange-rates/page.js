@@ -34,7 +34,7 @@ export default function ExchangeRatesPage() {
 
   return (
     <div className="max-w-3xl space-y-6">
-      <PageHeader icon="fa-solid fa-arrow-right-arrow-left" title="Exchange rates" subtitle="Reference rates from Frankfurter. These are not guaranteed bank execution rates." breadcrumb={[{ label: 'Exchange rates' }]} />
+      <PageHeader icon="fa-solid fa-arrow-right-arrow-left" title="Exchange rates" subtitle="View current reference rates for supported currencies." breadcrumb={[{ label: 'Exchange rates' }]} />
       <div className="bg-white rounded-2xl border border-[#e4e9f0] p-6 space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <label className="text-sm font-medium text-[#172536]">Amount<input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" className="mt-1.5 w-full rounded-xl border border-[#dce3ec] px-4 py-3" /></label>
@@ -46,7 +46,7 @@ export default function ExchangeRatesPage() {
         {quote && !loading && <div className="rounded-2xl bg-[#F5F7FA] p-5 space-y-3">
           <div className="flex items-end justify-between gap-4"><div><p className="text-xs text-[#52657A]">Estimated converted amount</p><p className="text-3xl font-bold text-[#14283D]">{formatAmount(quote.creditMinor / 100, to)}</p></div><p className="text-sm text-[#52657A]">{quote.rate} {to} per {from}</p></div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-[#52657A]"><p>Source: <strong className="text-[#172536]">{quote.provider}</strong></p><p>Published: <strong className="text-[#172536]">{quote.publicationDate || 'Same currency'}</strong></p><p>Retrieved: <strong className="text-[#172536]">{new Date(quote.retrievedAt).toLocaleString('en-GB')}</strong></p></div>
-          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">Reference rate only. The final rate and fee are captured at transfer confirmation and do not represent a guaranteed bank settlement rate.</p>
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">This is an estimate using the latest available reference rate. The final rate and fee are captured when you confirm a transfer.</p>
         </div>}
       </div>
     </div>
