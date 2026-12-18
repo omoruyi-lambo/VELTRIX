@@ -46,7 +46,6 @@ export default function AdminSupportPage() {
   const [profiles,      setProfiles]      = useState({});
   const [unreadTotal,   setUnreadTotal]   = useState(0);
   const messagesEndRef = useRef(null);
-  const channelRef     = useRef(null);
   const supabase       = getSupabaseBrowserClient();
 
   const getToken = useCallback(async () => {
@@ -57,78 +56,44 @@ export default function AdminSupportPage() {
 
   // Load all conversations
   const loadConversations = useCallback(async () => {
-    if (!supabase) return;
-    const { data } = await supabase
-      .from('support_conversations')
-      .select('id, user_id, subject, status, last_message_at, created_at, ai_handled')
-      .order('last_message_at', { ascending: false });
-
-    const convs = data || [];
+    const tok = await getToken();
+    if (!tok) return;
+    const response = await fetch('/api/admin/support', { headers: { Authorization: `Bearer ${tok}` } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) { setLoading(false); return; }
+    const convs = data.conversations || [];
     setConversations(convs);
     setLoading(false);
+    setUnreadTotal(data.unreadTotal || 0);
+    const profMap = {};
+    convs.forEach(c => { if (c.user_id && c.profiles) profMap[c.user_id] = c.profiles; });
+    setProfiles(profMap);
+  }, [getToken]);
 
-    // Count unread
-    const { count } = await supabase
-      .from('support_messages')
-      .select('id', { count: 'exact', head: true })
-      .eq('unread_by_admin', true)
-      .eq('sender_type', 'customer');
-    setUnreadTotal(count || 0);
-
-    // Load profiles for all unique user_ids
-    const userIds = [...new Set(convs.map(c => c.user_id).filter(Boolean))];
-    if (userIds.length > 0) {
-      const { data: profs } = await supabase
-        .from('profiles')
-        .select('id, first_name, last_name')
-        .in('id', userIds);
-      const profMap = {};
-      (profs || []).forEach(p => { profMap[p.id] = p; });
-      setProfiles(profMap);
-    }
-  }, [supabase]);
-
-  useEffect(() => { loadConversations(); }, [loadConversations]);
-
-  // Realtime — new conversations and messages
   useEffect(() => {
-    if (!supabase) return;
+    const initialLoad = setTimeout(loadConversations, 0);
+    return () => clearTimeout(initialLoad);
+  }, [loadConversations]);
 
-    const ch = supabase
-      .channel('admin-support-inbox')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'support_conversations' },
-        () => { loadConversations(); })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_messages' },
-        (payload) => {
-          const msg = payload.new;
-          if (selected?.id === msg.conversation_id) {
-            setMessages(prev => prev.find(m => m.id === msg.id) ? prev : [...prev, msg]);
-          }
-          if (msg.sender_type === 'customer' && msg.unread_by_admin) {
-            setUnreadTotal(c => c + 1);
-          }
-          loadConversations();
-        })
-      .subscribe();
-
-    return () => { supabase.removeChannel(ch); };
-  }, [supabase, selected?.id, loadConversations]);
+  // Admin support reads use the protected server route. Polling avoids exposing
+  // an all-conversations realtime subscription to the browser.
+  useEffect(() => {
+    const timer = setInterval(loadConversations, 10000);
+    return () => clearInterval(timer);
+  }, [loadConversations]);
 
   // Load messages for selected conversation
   const loadMessages = useCallback(async (convId) => {
-    if (!supabase || !convId) return;
+    if (!convId) return;
     setLoadingMsgs(true);
-    const { data } = await supabase
-      .from('support_messages')
-      .select('id, sender_id, sender_type, content, created_at, unread_by_admin, is_read')
-      .eq('conversation_id', convId)
-      .order('created_at', { ascending: true });
-    setMessages(data || []);
+    const tok = await getToken();
+    const response = tok ? await fetch(`/api/admin/support?conversationId=${encodeURIComponent(convId)}`, { headers: { Authorization: `Bearer ${tok}` } }) : null;
+    const data = response ? await response.json().catch(() => ({})) : {};
+    setMessages(response?.ok ? (data.messages || []) : []);
     setLoadingMsgs(false);
     setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
 
     // Mark as read
-    const tok = await getToken();
     if (tok) {
       await fetch('/api/admin/support/reply', {
         method:  'PATCH',
@@ -137,27 +102,19 @@ export default function AdminSupportPage() {
       });
       setUnreadTotal(c => Math.max(0, c - 1));
     }
-  }, [supabase, getToken]);
+  }, [getToken]);
 
   useEffect(() => {
-    if (selected?.id) loadMessages(selected.id);
+    if (!selected?.id) return undefined;
+    const initialLoad = setTimeout(() => loadMessages(selected.id), 0);
+    return () => clearTimeout(initialLoad);
   }, [selected?.id, loadMessages]);
 
-  // Realtime for selected conversation messages
   useEffect(() => {
-    if (!supabase || !selected?.id) return;
-    const ch = supabase
-      .channel(`admin-conv-${selected.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_messages', filter: `conversation_id=eq.${selected.id}` },
-        (payload) => {
-          const msg = payload.new;
-          setMessages(prev => prev.find(m => m.id === msg.id) ? prev : [...prev, msg]);
-          setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
-        })
-      .subscribe();
-    channelRef.current = ch;
-    return () => { supabase.removeChannel(ch); };
-  }, [supabase, selected?.id]);
+    if (!selected?.id) return;
+    const timer = setInterval(() => loadMessages(selected.id), 5000);
+    return () => clearInterval(timer);
+  }, [selected?.id, loadMessages]);
 
   const sendReply = async () => {
     if (!reply.trim() || sending || !selected) return;

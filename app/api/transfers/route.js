@@ -172,7 +172,7 @@ export async function POST(request) {
     );
     const destinationConfig = destinationEntry?.[1];
     if (!destinationConfig) return NextResponse.json({ error: 'Unsupported destination country' }, { status: 400 });
-    if (destinationCurrency !== destinationConfig.currency) {
+    if (destinationConfig.currency && destinationCurrency !== destinationConfig.currency) {
       return NextResponse.json({ error: `Destination currency must be ${destinationConfig.currency}` }, { status: 400 });
     }
     if (destinationConfig.iban && !validateIban(recipientIban)) {
@@ -183,6 +183,12 @@ export async function POST(request) {
     }
     if (destinationConfig.routingRequired && !recipientRoutingCode?.trim() && !bankDirectoryId) {
       return NextResponse.json({ error: `${destinationConfig.routingLabel} is required` }, { status: 400 });
+    }
+    if (!destinationConfig.iban && !recipientAccountNumber?.trim() && !recipientIban?.trim()) {
+      return NextResponse.json({ error: `${destinationConfig.accountLabel} is required` }, { status: 400 });
+    }
+    if (!destinationConfig.iban && recipientAccountNumber && !destinationConfig.accountPattern.test(recipientAccountNumber.trim())) {
+      return NextResponse.json({ error: `Invalid ${destinationConfig.accountLabel.toLowerCase()} format` }, { status: 400 });
     }
 
     // Never trust bank details or identifiers supplied by the browser. If a directory
@@ -216,6 +222,12 @@ export async function POST(request) {
       if (bank.bankCode && !recipientRoutingCode) recipientRoutingCode = bank.bankCode;
       if (bank.swiftBic && !recipientBic) recipientBic = bank.swiftBic;
       if (bank.branchAddress && !recipientBankAddress) recipientBankAddress = bank.branchAddress;
+    }
+    if (destinationConfig.swiftRequired && !validateSwift(recipientBic)) {
+      return NextResponse.json({ error: 'A valid SWIFT/BIC is required' }, { status: 400 });
+    }
+    if (destinationConfig.routingRequired && !recipientRoutingCode?.trim()) {
+      return NextResponse.json({ error: `${destinationConfig.routingLabel} is required` }, { status: 400 });
     }
 
     const result = await executeInternationalSimTransfer({

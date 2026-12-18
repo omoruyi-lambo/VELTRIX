@@ -226,7 +226,7 @@ export default function TransfersPage() {
       setDirectoryLoading(true); setDirectoryError(''); setDirectoryBanks([]); setDirectoryAvailable(false);
       try {
         const token = await getToken();
-        const response = await fetch(`/api/transfers/banks?countryCode=${encodeURIComponent(form.recipientCountryCode)}`, { headers: { Authorization: `Bearer ${token}` } });
+        const response = await fetch(`/api/transfers/banks?countryCode=${encodeURIComponent(form.recipientCountryCode)}&search=${encodeURIComponent(bankSearch)}&limit=50`, { headers: { Authorization: `Bearer ${token}` } });
         const data = await response.json().catch(() => ({}));
         if (cancelled) return;
         setDirectoryBanks(Array.isArray(data.banks) ? data.banks : []);
@@ -239,7 +239,7 @@ export default function TransfersPage() {
     }
     loadBanks();
     return () => { cancelled = true; };
-  }, [transferType, form.recipientCountryCode, getToken]);
+  }, [transferType, form.recipientCountryCode, bankSearch, getToken]);
 
   const selectDirectoryBank = (bank) => {
     setSelectedBank(bank);
@@ -435,7 +435,17 @@ export default function TransfersPage() {
   }
 
   const destination = INTERNATIONAL_DESTINATIONS[form.recipientCountryCode];
-  const visibleDirectoryBanks = directoryBanks.filter(bank => [bank.name, bank.bankCode, bank.swiftBic].some(value => value?.toLowerCase().includes(bankSearch.trim().toLowerCase())));
+  const visibleDirectoryBanks = directoryBanks;
+  const recipientFields = [
+    { key:'recipientName', label:'Beneficiary Name', placeholder:'John Smith', required:true },
+    { key:'recipientBankName', label:'Bank Name', placeholder:'Select or enter a bank' },
+    ...(destination?.iban
+      ? [{ key:'recipientIban', label:'IBAN', placeholder:'e.g. DE89370400440532013000' }]
+      : [{ key:'recipientAccountNumber', label:destination?.accountLabel || 'Account number', placeholder:'Enter account number' }]),
+    ...((destination?.iban || destination?.swiftRequired)
+      ? [{ key:'recipientBic', label:'SWIFT/BIC', placeholder:'e.g. DEUTDEFF' }]
+      : []),
+  ];
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -546,19 +556,13 @@ export default function TransfersPage() {
           {transferType !== 'internal' && (
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[
-                  { key:'recipientName',          label:'Recipient Name',   placeholder:'John Smith',    required:true },
-                  { key:'recipientBankName',       label:'Bank Name',        placeholder:'Barclays' },
-                  { key:'recipientAccountNumber',  label:'Account Number',   placeholder:'12345678' },
-                  { key:'recipientIban',           label:'IBAN',             placeholder:'GB29NWBK...' },
-                  { key:'recipientBic',            label:'BIC/SWIFT',        placeholder:'BARCGB22' },
-                ].map(({ key, label, placeholder, required }) => (
+                {recipientFields.map(({ key, label, placeholder, required }) => (
                   <div key={key} className="space-y-1.5">
                     <label className="text-sm font-medium text-[#071D36]">{label}{required && <span className="text-[#2687B4] ml-0.5">*</span>}</label>
                     <input type="text" value={form[key]} onChange={setF(key)} placeholder={placeholder} className={inputCls} />
                   </div>
                 ))}
-                <div className="space-y-1.5"><label className="text-sm font-medium text-[#071D36]">Destination country <span className="text-[#2687B4]">*</span></label><select value={form.recipientCountryCode} onChange={handleCountryChange} className={inputCls}><option value="">Select country</option>{Object.entries(INTERNATIONAL_DESTINATIONS).filter(([, item]) => CURRENCIES.includes(item.currency)).map(([code, item]) => <option key={code} value={code}>{item.name} ({item.currency})</option>)}</select></div>
+                <div className="space-y-1.5"><label className="text-sm font-medium text-[#071D36]">Destination country <span className="text-[#2687B4]">*</span></label><select value={form.recipientCountryCode} onChange={handleCountryChange} className={inputCls}><option value="">Select country</option>{Object.entries(INTERNATIONAL_DESTINATIONS).map(([code, item]) => <option key={code} value={code}>{item.name}{item.currency ? ` (${item.currency})` : ''}</option>)}</select></div>
                 <div className="sm:col-span-2 space-y-2 rounded-xl border border-[#dce3ec] bg-[#F8FAFC] p-3">
                   <label htmlFor="bank-directory-search" className="text-sm font-medium text-[#071D36]">Search destination bank</label>
                   {directoryLoading && <p className="text-xs text-[#52657A]"><i className="fa-solid fa-spinner fa-spin mr-2" />Retrieving verified banks…</p>}

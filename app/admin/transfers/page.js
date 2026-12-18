@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
 const STATUS_FILTERS = ['All','Pending','Processing','Completed','Failed','Cancelled','Reversed'];
-const TYPE_FILTERS   = ['All','Internal','International'];
+const TYPE_FILTERS   = ['All','Internal','External','International'];
 const SIM_NOTICE     = 'SORELO: All transfers shown are simulated. No real funds were moved.';
 const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$' };
 
@@ -31,6 +31,12 @@ function statusBadge(status) {
   return map[status] || 'bg-[#F0F3F8] text-[#52657A] border-[#e4e9f0]';
 }
 
+function maskAccount(value) {
+  if (!value) return '—';
+  const compact = String(value).replace(/\s/g, '');
+  return compact.length <= 4 ? `••••${compact}` : `••••••${compact.slice(-4)}`;
+}
+
 export default function AdminTransfersPage() {
   const [transfers,    setTransfers]    = useState([]);
   const [loading,      setLoading]      = useState(true);
@@ -38,6 +44,9 @@ export default function AdminTransfersPage() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [typeFilter,   setTypeFilter]   = useState('All');
   const [search,       setSearch]       = useState('');
+  const [countryFilter, setCountryFilter] = useState('All');
+  const [currencyFilter, setCurrencyFilter] = useState('All');
+  const [bankFilter, setBankFilter] = useState('');
   const [reversing,    setReversing]    = useState(false);
   const [reverseNote,  setReverseNote]  = useState('');
   const [adminNote,    setAdminNote]    = useState('');
@@ -60,8 +69,9 @@ export default function AdminTransfersPage() {
   }, [getToken]);
 
   useEffect(() => {
-    loadTransfers();
+    const initialLoad = setTimeout(() => loadTransfers(), 0);
     getToken().then(setToken);
+    return () => clearTimeout(initialLoad);
   }, [loadTransfers, getToken]);
 
   const handleReverse = async () => {
@@ -109,6 +119,9 @@ export default function AdminTransfersPage() {
   const filtered = transfers.filter(t => {
     if (statusFilter !== 'All' && t.status.toLowerCase() !== statusFilter.toLowerCase()) return false;
     if (typeFilter !== 'All' && t.transfer_type !== typeFilter.toLowerCase()) return false;
+    if (countryFilter !== 'All' && (t.recipient_bank_country || t.recipient_country) !== countryFilter) return false;
+    if (currencyFilter !== 'All' && t.destination_currency !== currencyFilter) return false;
+    if (bankFilter.trim() && !t.recipient_bank_name?.toLowerCase().includes(bankFilter.trim().toLowerCase())) return false;
     if (!search.trim()) return true;
     return (
       t.reference?.toLowerCase().includes(search.toLowerCase()) ||
@@ -172,6 +185,17 @@ export default function AdminTransfersPage() {
                 </button>
               ))}
             </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              <select value={countryFilter} onChange={e => setCountryFilter(e.target.value)} className="min-w-0 rounded-lg border border-[#dce3ec] px-2 py-1.5 text-[10px] text-[#52657A] outline-none">
+                <option value="All">All countries</option>
+                {[...new Set(transfers.map(t => t.recipient_bank_country || t.recipient_country).filter(Boolean))].sort().map(country => <option key={country} value={country}>{country}</option>)}
+              </select>
+              <select value={currencyFilter} onChange={e => setCurrencyFilter(e.target.value)} className="min-w-0 rounded-lg border border-[#dce3ec] px-2 py-1.5 text-[10px] text-[#52657A] outline-none">
+                <option value="All">All currencies</option>
+                {[...new Set(transfers.map(t => t.destination_currency).filter(Boolean))].sort().map(currency => <option key={currency} value={currency}>{currency}</option>)}
+              </select>
+              <input value={bankFilter} onChange={e => setBankFilter(e.target.value)} placeholder="Filter bank" className="min-w-0 rounded-lg border border-[#dce3ec] px-2 py-1.5 text-[10px] text-[#071D36] outline-none" />
+            </div>
           </div>
           <div className="flex-1 overflow-y-auto divide-y divide-[#f0f3f8]">
             {loading ? (
@@ -234,7 +258,7 @@ export default function AdminTransfersPage() {
                 {[
                   { label:'Recipient',          value: selected.recipient_name },
                   { label:'Bank',               value: selected.recipient_bank_name || '—' },
-                  { label:'Account No.',        value: selected.recipient_account_number || selected.recipient_iban || '—' },
+                  { label:'Account No.',        value: maskAccount(selected.recipient_account_number || selected.recipient_iban) },
                   { label:'Country',            value: selected.recipient_country || '—' },
                   { label:'Amount sent',        value: formatMinor(selected.debit_amount_minor, selected.sender_currency) },
                   { label:'Fee',                value: formatMinor(selected.fee_minor, selected.sender_currency) },
