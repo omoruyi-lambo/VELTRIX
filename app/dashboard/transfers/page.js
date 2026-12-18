@@ -213,6 +213,7 @@ export default function TransfersPage() {
       return `Insufficient balance. Available: ${fmt(bal, sender?.currency_code)}`;
     }
     if (transferType === 'internal' && !recipientLookup) return 'Please look up a valid recipient account number.';
+    if (transferType === 'internal' && recipientLookup && form.destinationCurrency !== recipientLookup.currencyCode) return `This recipient account accepts ${recipientLookup.currencyCode}.`;
     if (transferType !== 'internal' && !form.recipientName?.trim()) return 'Please enter the recipient name.';
     return null;
   };
@@ -528,7 +529,7 @@ export default function TransfersPage() {
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-[#071D36]">They receive in</label>
-              <select value={form.destinationCurrency} onChange={setF('destinationCurrency')} className={inputCls}>
+              <select value={form.destinationCurrency} onChange={setF('destinationCurrency')} disabled={transferType === 'internal' && Boolean(recipientLookup)} className={`${inputCls} disabled:cursor-not-allowed disabled:bg-[#F5F7FA]`}>
                 {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>

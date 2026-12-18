@@ -68,11 +68,13 @@ BEGIN
   FROM public.financial_accounts
   WHERE id = p_recipient_account_id
   FOR UPDATE;
-  IF v_recipient IS NULL
-     OR v_recipient.user_id <> p_recipient_user_id
-     OR v_recipient.currency_code <> p_destination_currency
-     OR v_recipient.status IN ('closed', 'frozen', 'suspended') THEN
-    RAISE EXCEPTION 'Recipient account is not valid for this transfer.';
+  IF v_recipient IS NULL THEN RAISE EXCEPTION 'Recipient account was not found.'; END IF;
+  IF v_recipient.user_id <> p_recipient_user_id THEN RAISE EXCEPTION 'Recipient account ownership could not be verified.'; END IF;
+  IF v_recipient.currency_code <> p_destination_currency THEN
+    RAISE EXCEPTION 'Recipient account accepts %, not %.', v_recipient.currency_code, p_destination_currency;
+  END IF;
+  IF v_recipient.status IN ('closed', 'frozen', 'suspended') THEN
+    RAISE EXCEPTION 'Recipient account cannot receive transfers in its current status.';
   END IF;
 
   SELECT balance_minor INTO v_sender_balance

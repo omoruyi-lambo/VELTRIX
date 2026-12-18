@@ -126,6 +126,9 @@ export async function POST(request) {
       if (['closed','frozen','suspended'].includes(recipientAccount.status)) {
         return NextResponse.json({ error: 'Recipient account cannot receive transfers' }, { status: 400 });
       }
+      if (destinationCurrency && destinationCurrency !== recipientAccount.currency_code) {
+        return NextResponse.json({ error: `This recipient account accepts ${recipientAccount.currency_code}. Look up the account again before continuing.` }, { status: 400 });
+      }
 
       const result = await executeInternalSimTransfer({
         senderUserId:        user.id,
@@ -135,7 +138,7 @@ export async function POST(request) {
         recipientAccountId,
         recipientUserId:     recipientAccount.user_id,
         recipientName:       recipientName || recipientAccount.account_holder || 'SORELO Customer',
-        destinationCurrency: destinationCurrency || recipientAccount.currency_code,
+        destinationCurrency: recipientAccount.currency_code,
         description,
         transferReference,
         beneficiaryId,
