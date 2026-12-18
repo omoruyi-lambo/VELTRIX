@@ -123,7 +123,7 @@ function TransferDetail({ txn, userId, onClose }) {
         return;
       }
       if (mode === 'share') {
-        const text = encodeURIComponent(`SORELO simulated receipt ${txn.reference} — ${txn.status}. The PDF will be downloaded on this device.`);
+        const text = encodeURIComponent(`SORELO receipt ${txn.reference} — ${txn.status}. The PDF will be downloaded on this device.`);
         window.open(`https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
         setReceiptError('WhatsApp opened. File sharing is unavailable here, so the PDF was downloaded instead.');
       }

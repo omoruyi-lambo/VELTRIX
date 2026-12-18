@@ -11,6 +11,7 @@ import { ensureTransactionReceipt } from '@/lib/receipts';
 import { INTERNATIONAL_DESTINATIONS, validateIban, validateSwift } from '@/lib/internationalTransfers';
 import { sendSoreloEmail } from '@/lib/email/resendService';
 import { transactionTemplate } from '@/lib/email/templates';
+import { isSupportedCurrency } from '@/lib/currencies';
 
 async function getUser(supabase, request) {
   const token = (request.headers.get('authorization') || '').replace('Bearer ', '');
@@ -86,8 +87,11 @@ export async function POST(request) {
     if (!amountMinor || !Number.isInteger(amountMinor) || amountMinor <= 0) {
       return NextResponse.json({ error: 'amountMinor must be a positive integer' }, { status: 400 });
     }
-    if (!['internal','international'].includes(transferType)) {
-      return NextResponse.json({ error: 'transferType must be internal or international' }, { status: 400 });
+    if (destinationCurrency && !isSupportedCurrency(destinationCurrency)) {
+      return NextResponse.json({ error: 'Unsupported destination currency.' }, { status: 400 });
+    }
+    if (!['internal','external','international'].includes(transferType)) {
+      return NextResponse.json({ error: 'transferType must be internal, external or international' }, { status: 400 });
     }
 
     // Verify sender account ownership
@@ -195,6 +199,7 @@ export async function POST(request) {
       transferReference,
       beneficiaryId,
       idempotencyKey: iKey,
+      transferType,
     });
 
     // Ensure receipt is created for the transfer
@@ -207,6 +212,9 @@ export async function POST(request) {
     if (err.message.toLowerCase().includes('insufficient')) {
       return NextResponse.json({ error: err.message }, { status: 422 });
     }
+    if (err.message.toLowerCase().includes('exchange rate unavailable')) {
+      return NextResponse.json({ error: err.message }, { status: 503 });
+    }
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
@@ -214,7 +222,7 @@ export async function POST(request) {
 async function sendCommittedTransferEmail(supabase, transferId, type) {
   try {
     const { data: transfer } = await supabase.from('sim_transfers').select('*').eq('id', transferId).maybeSingle();
-    if (!transfer || transfer.status !== 'completed') return;
+    if (!transfer || !['completed', 'sent_to_intermediary'].includes(transfer.status)) return;
 
     const { data: profile } = await supabase.from('profiles').select('first_name,last_name').eq('id', transfer.sender_user_id).maybeSingle();
     const senderAuth = await supabase.auth.admin.getUserById(transfer.sender_user_id);
@@ -223,8 +231,9 @@ async function sendCommittedTransferEmail(supabase, transferId, type) {
 
     const name = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || 'Customer';
     const amount = (transfer.debit_amount_minor / 100).toLocaleString('en-GB', { minimumFractionDigits:2, maximumFractionDigits:2 });
-    const html = transactionTemplate({ name, title:type === 'international' ? 'International transfer completed (simulation)' : 'Transfer completed', reference:transfer.reference,
-      amount, currency:transfer.sender_currency, date:new Date(transfer.initiated_at).toLocaleString('en-GB'), status:'Completed', type:transfer.transfer_type, recipient:transfer.recipient_name });
+    const external = type === 'international';
+    const html = transactionTemplate({ name, title: external ? 'External transfer instruction submitted' : 'Transfer completed', reference:transfer.reference,
+      amount, currency:transfer.sender_currency, date:new Date(transfer.initiated_at).toLocaleString('en-GB'), status: external ? 'Submitted for processing' : 'Completed', type:transfer.transfer_type, recipient:transfer.recipient_name });
     await sendSoreloEmail({ to:senderEmail, subject:`SORELO ${type === 'international' ? 'international transfer' : 'transfer'} — ${transfer.reference}`, html,
       text:`${transfer.reference}: ${amount} ${transfer.sender_currency}, status completed.`, category:`${type}_transaction`, relatedId:transfer.id });
   } catch (emailError) {

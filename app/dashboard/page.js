@@ -1,4 +1,5 @@
 'use client';
+/* eslint-disable react-hooks/set-state-in-effect */
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -58,7 +59,6 @@ export default function DashboardPage() {
   const [copiedAccount, setCopiedAccount] = useState('');
 
   // Load the authenticated customer's profile, accounts, balances, and activity.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) { setLoading(false); return; }
@@ -100,7 +100,7 @@ export default function DashboardPage() {
       const txData = await transfersRes.json().catch(() => ({ transfers: [] }));
       setTransfers(txData.transfers || []);
 
-      // Load simulated balances for each account
+      // Load account balances separately by currency
       const balPromises = (accts || []).map(async (acc) => {
         const res = await fetch(`/api/transfers/balance?accountId=${acc.id}`, {
           headers: { Authorization: `Bearer ${session.access_token}` },
@@ -168,7 +168,7 @@ export default function DashboardPage() {
 
       <section className="rounded-2xl border border-[#E4E9F0] bg-white p-5 sm:p-6" aria-label="Available balances by currency">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-sm font-bold text-[#172536]">Total available balance</h2><p className="mt-1 text-xs text-[#52657A]">Simulated SORELO balances, kept separate by currency.</p></div>
+          <div><h2 className="text-sm font-bold text-[#172536]">Total available balance</h2><p className="mt-1 text-xs text-[#52657A]">Balances are shown separately by currency.</p></div>
           <button type="button" onClick={() => setBalanceVisible(visible => !visible)} aria-pressed={!balanceVisible} className="inline-flex items-center gap-2 rounded-lg border border-[#DCE3EC] px-3 py-2 text-xs font-semibold text-[#263B50]">
             <i className={`fa-solid ${balanceVisible ? 'fa-eye-slash' : 'fa-eye'}`} />{balanceVisible ? 'Hide balances' : 'Show balances'}
           </button>
@@ -281,7 +281,7 @@ export default function DashboardPage() {
             <EmptyState
               icon="fa-solid fa-receipt"
               title="No transfers yet"
-              description="Your simulated transfer history will appear here."
+              description="Your transfer history will appear here."
               actionHref="/dashboard/transfers"
               actionLabel="Make a Transfer"
             />

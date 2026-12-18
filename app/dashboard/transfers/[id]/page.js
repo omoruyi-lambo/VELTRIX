@@ -7,8 +7,8 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 const STEPS = ['initiated','processing','compliance_review','sent_to_intermediary','received_by_destination','completed'];
 const LABELS = {
   initiated:'Transfer initiated', processing:'Processing', compliance_review:'Compliance review',
-  sent_to_intermediary:'Sent to intermediary bank (simulated)',
-  received_by_destination:'Received by destination bank (simulated)', completed:'Completed (simulated)',
+  sent_to_intermediary:'Sent to intermediary bank',
+  received_by_destination:'Received by destination bank', completed:'Completed',
 };
 
 export default function TransferTrackingPage({ params }) {
@@ -44,7 +44,7 @@ export default function TransferTrackingPage({ params }) {
           <p className="text-xs font-semibold text-[#2687B4] uppercase tracking-wider">Transfer tracking</p>
           <h1 className="mt-1 text-2xl font-bold text-[#071D36]">{transfer.reference}</h1>
         </div>
-        <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">SIMULATION</span>
+        <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">ACCOUNT RECORD</span>
       </div>
 
       <div className="rounded-2xl border border-[#e4e9f0] bg-white p-6">
@@ -59,7 +59,7 @@ export default function TransferTrackingPage({ params }) {
       <div className="rounded-2xl border border-[#e4e9f0] bg-white p-6">
         {isTerminal ? (
           <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <strong>{transfer.status.toUpperCase()}</strong> — {transfer.rejection_reason || 'No additional simulation reason recorded.'}
+            <strong>{transfer.status.toUpperCase()}</strong> — {transfer.rejection_reason || 'No additional status reason recorded.'}
           </div>
         ) : (
           <div className="space-y-0">

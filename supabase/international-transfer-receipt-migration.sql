@@ -111,7 +111,7 @@ BEGIN
     bank_identification_status, bank_identification_source, bank_identification_metadata,
     processed_at, completed_at
   ) VALUES (
-    p_idempotency_key, p_reference, 'international', 'completed', p_institution_id,
+    p_idempotency_key, p_reference, 'international', 'sent_to_intermediary', p_institution_id,
     p_sender_user_id, p_sender_account_id, p_sender_currency, p_debit_amount_minor,
     p_recipient_name, p_recipient_account_number, p_recipient_bank_name,
     p_recipient_country, p_recipient_iban, p_recipient_bic,
@@ -125,7 +125,7 @@ BEGIN
 
   INSERT INTO public.transfer_status_history
     (transfer_id, previous_status, new_status, changed_by, change_reason)
-  VALUES (v_transfer_id, NULL, 'completed', p_sender_user_id, 'Simulated international transfer committed');
+  VALUES (v_transfer_id, NULL, 'sent_to_intermediary', p_sender_user_id, 'External transfer instruction submitted');
 
   RETURN v_transfer_id;
 END;

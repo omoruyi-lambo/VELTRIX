@@ -1,13 +1,12 @@
 ﻿import { NextResponse } from 'next/server';
-import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
+import { isSupportedCurrency } from '@/lib/currencies';
+import { getConfiguredFxRate } from '@/lib/services/fxRates';
 
 /**
  * GET /api/transfers/fx?from=GBP&to=USD&amount=10000
- * Returns simulated FX rate and calculated amounts.
+ * Returns a configured FX rate and calculated amounts.
  * amount is in minor units (e.g. 10000 = £100.00).
  *
- * SIMULATION NOTICE: Rates are for demonstration only.
- * Not real market rates.
  */
 export async function GET(request) {
   try {
@@ -17,37 +16,30 @@ export async function GET(request) {
     const amount = parseInt(searchParams.get('amount') || '0', 10);
 
     if (!from || !to) return NextResponse.json({ error: 'from and to required' }, { status: 400 });
+    if (!isSupportedCurrency(from) || !isSupportedCurrency(to)) return NextResponse.json({ error: 'Unsupported currency.' }, { status: 400 });
     if (!Number.isInteger(amount) || amount <= 0) {
       return NextResponse.json({ error: 'amount must be a positive integer (minor units)' }, { status: 400 });
     }
 
-    const supabase = getSupabaseServiceClient();
-
+    const quote = await getConfiguredFxRate(from, to);
     if (from === to) {
-      const feeMinor        = Math.floor(amount * 0.5 / 100);
+      const feeMinor        = Math.floor(amount * quote.feePercent / 100);
       const totalDebitMinor = amount + feeMinor;
       return NextResponse.json({
         from, to,
-        rate:             1.0,
-        feePercent:       0.5,
+        rate:             quote.rate,
+        feePercent:       quote.feePercent,
         feeMinor,
         debitMinor:       amount,
         totalDebitMinor,
         creditMinor:      amount,
-        isSimulation:     true,
-        notice:           'SORELO: Simulated rate — not a real market rate.',
+        provider:         quote.provider,
+        notice:            'Rate locked when you confirm this transfer.',
       });
     }
 
-    const { data: fxRow } = await supabase
-      .from('sim_fx_rates')
-      .select('rate, fee_percent')
-      .eq('base_currency', from)
-      .eq('quote_currency', to)
-      .maybeSingle();
-
-    const rate       = fxRow ? parseFloat(fxRow.rate)        : 1.0;
-    const feePercent = fxRow ? parseFloat(fxRow.fee_percent) : 1.5;
+    const rate       = quote.rate;
+    const feePercent = quote.feePercent;
 
     // Integer arithmetic only — no floating-point accumulation
     const feeMinor        = Math.floor((amount * feePercent) / 100);
@@ -60,8 +52,8 @@ export async function GET(request) {
       debitMinor:   amount,
       totalDebitMinor,
       creditMinor,
-      isSimulation: true,
-      notice:       'SORELO: Simulated exchange rate — not a real market rate.',
+      provider:      quote.provider,
+      notice:        'Rate locked when you confirm this transfer.',
     });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });

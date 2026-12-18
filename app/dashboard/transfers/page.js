@@ -1,18 +1,20 @@
 'use client';
+/* eslint-disable react-hooks/set-state-in-effect */
 
 import { useState, useEffect, useCallback } from 'react';
 import PageHeader from '@/components/dashboard/PageHeader';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import Link from 'next/link';
 import { INTERNATIONAL_DESTINATIONS, validateIban, validateSwift } from '@/lib/internationalTransfers';
+import { SUPPORTED_CURRENCIES, CURRENCY_CONFIG, formatMinor } from '@/lib/currencies';
 
-const CURRENCIES = ['GBP','USD','EUR','CAD','CHF','NGN','AUD','SGD'];
-const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$' };
+const CURRENCIES = SUPPORTED_CURRENCIES;
+const CURRENCY_SYMBOLS = Object.fromEntries(SUPPORTED_CURRENCIES.map(code => [code, CURRENCY_CONFIG[code].symbol]));
 
 function fmt(minor, currency) {
   if (minor === null || minor === undefined) return '—';
   const sym = CURRENCY_SYMBOLS[currency] || currency + ' ';
-  return `${sym}${(minor / 100).toLocaleString('en-GB', { minimumFractionDigits:2, maximumFractionDigits:2 })}`;
+  return formatMinor(minor, currency);
 }
 
 const inputCls = 'w-full rounded-xl border border-[#dce3ec] text-sm text-[#071D36] placeholder-[#a0aab4] px-4 py-3 outline-none focus:border-[#2687B4] focus:ring-2 focus:ring-[#DCECF7] transition-all bg-white';
@@ -77,7 +79,6 @@ export default function TransfersPage() {
 
   // Initial load
   // Load account and beneficiary records for the authenticated customer.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const sb = getSupabaseBrowserClient();
     if (!sb) { setLoading(false); return; }
@@ -118,7 +119,6 @@ export default function TransfersPage() {
 
   // FX calculation on amount / currency change
   // Synchronize the FX quote with account, amount, and currency inputs.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const sender = accounts.find(a => a.id === form.senderAccountId);
     if (!sender || !form.amountDisplay) { setFxData(null); return; }
@@ -128,8 +128,9 @@ export default function TransfersPage() {
     const t = setTimeout(async () => {
       try {
         const r = await fetch(`/api/transfers/fx?from=${sender.currency_code}&to=${form.destinationCurrency}&amount=${minor}`);
-        setFxData(await r.json());
-      } catch { setFxData(null); }
+        const data = await r.json();
+        setFxData(r.ok ? data : { error: data.error || 'Exchange rate unavailable.' });
+      } catch { setFxData({ error: 'Exchange rate unavailable. Please try again later.' }); }
       finally { setFxLoading(false); }
     }, 400);
     return () => clearTimeout(t);
@@ -137,7 +138,6 @@ export default function TransfersPage() {
 
   // Auto-fill from beneficiary
   // Populate the form when a saved beneficiary is selected.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     if (!form.beneficiaryId) return;
     const b = beneficiaries.find(x => x.id === form.beneficiaryId);
@@ -207,11 +207,13 @@ export default function TransfersPage() {
   const validate = () => {
     if (!form.senderAccountId) return 'Please select a source account.';
     if (!amount || amount <= 0) return 'Please enter a valid amount.';
+    if (sender?.currency_code !== form.destinationCurrency && fxData?.error) return fxData.error;
+    if (sender?.currency_code !== form.destinationCurrency && !fxData) return 'Exchange rate unavailable. Please try again later.';
     if (bal !== null && bal !== undefined && fxData && (amount + (fxData.feeMinor||0)) > bal) {
       return `Insufficient balance. Available: ${fmt(bal, sender?.currency_code)}`;
     }
     if (transferType === 'internal' && !recipientLookup) return 'Please look up a valid recipient account number.';
-    if (transferType === 'international' && !form.recipientName?.trim()) return 'Please enter the recipient name.';
+    if (transferType !== 'internal' && !form.recipientName?.trim()) return 'Please enter the recipient name.';
     return null;
   };
 
@@ -264,7 +266,7 @@ export default function TransfersPage() {
       }
       await navigator.share({
         title: `SORELO receipt ${result.reference}`,
-        text: `SORELO simulated transfer receipt ${result.reference}`,
+        text: `SORELO transfer receipt ${result.reference}`,
         files: [file],
       });
     } catch (actionError) {
@@ -276,10 +278,10 @@ export default function TransfersPage() {
 
   const handleWhatsAppShare = () => {
     const transferSummary = [
-      `SORELO simulated transfer ${result.reference}`,
+      `SORELO transfer ${result.reference}`,
       `Amount: ${fmt(result.amountMinor, sender?.currency_code)}`,
       `Recipient: ${result.recipientName}`,
-      `Status: Completed (simulation)`,
+      `Status: Submitted for processing`,
       `Download the PDF receipt from the SORELO app before attaching it.`,
     ].join('\n');
     window.open(`https://wa.me/?text=${encodeURIComponent(transferSummary)}`, '_blank', 'noopener,noreferrer');
@@ -311,6 +313,7 @@ export default function TransfersPage() {
           recipientCountry:       form.recipientCountry || undefined,
           recipientIban:          form.recipientIban || undefined,
           recipientBic:           form.recipientBic || undefined,
+          recipientRoutingCode:   form.recipientRoutingCode || undefined,
         }),
       };
 
@@ -393,10 +396,11 @@ export default function TransfersPage() {
         <div className="bg-white rounded-2xl border border-[#e4e9f0] p-7 space-y-5">
 
           {/* Transfer type tabs */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
               { key:'internal',      label:'SORELO Transfer', icon:'fa-solid fa-arrow-right-arrow-left' },
-              { key:'international', label:'International',     icon:'fa-solid fa-globe' },
+              { key:'external',      label:'External bank',       icon:'fa-solid fa-building-columns' },
+              { key:'international', label:'International bank',  icon:'fa-solid fa-globe' },
             ].map(t => (
               <button key={t.key} type="button" onClick={() => { setTransferType(t.key); setError(''); }}
                 className={`flex items-center justify-center gap-2 p-3.5 rounded-xl border text-sm font-medium transition-all ${
@@ -484,14 +488,13 @@ export default function TransfersPage() {
           )}
 
           {/* International: recipient details */}
-          {transferType === 'international' && (
+          {transferType !== 'internal' && (
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
                   { key:'recipientName',          label:'Recipient Name',   placeholder:'John Smith',    required:true },
                   { key:'recipientBankName',       label:'Bank Name',        placeholder:'Barclays' },
                   { key:'recipientAccountNumber',  label:'Account Number',   placeholder:'12345678' },
-                  { key:'recipientCountry',        label:'Country',          placeholder:'United Kingdom' },
                   { key:'recipientIban',           label:'IBAN',             placeholder:'GB29NWBK...' },
                   { key:'recipientBic',            label:'BIC/SWIFT',        placeholder:'BARCGB22' },
                 ].map(({ key, label, placeholder, required }) => (
@@ -500,6 +503,8 @@ export default function TransfersPage() {
                     <input type="text" value={form[key]} onChange={setF(key)} placeholder={placeholder} className={inputCls} />
                   </div>
                 ))}
+                <div className="space-y-1.5"><label className="text-sm font-medium text-[#071D36]">Destination country <span className="text-[#2687B4]">*</span></label><select value={form.recipientCountryCode} onChange={e => { const code = e.target.value; setForm(f => ({ ...f, recipientCountryCode: code, recipientCountry: INTERNATIONAL_DESTINATIONS[code]?.name || '', destinationCurrency: INTERNATIONAL_DESTINATIONS[code]?.currency || f.destinationCurrency })); }} className={inputCls}><option value="">Select country</option>{Object.entries(INTERNATIONAL_DESTINATIONS).filter(([, item]) => CURRENCIES.includes(item.currency)).map(([code, item]) => <option key={code} value={code}>{item.name} ({item.currency})</option>)}</select></div>
+                {destination?.routingRequired && <div className="space-y-1.5"><label className="text-sm font-medium text-[#071D36]">{destination.routingLabel} <span className="text-[#2687B4]">*</span></label><input value={form.recipientRoutingCode} onChange={setF('recipientRoutingCode')} className={inputCls} placeholder={destination.routingLabel} /></div>}
               </div>
             </div>
           )}
@@ -530,7 +535,8 @@ export default function TransfersPage() {
           </div>
 
           {/* FX summary */}
-          {fxData && form.amountDisplay && !fxLoading && (
+          {fxData?.error && form.amountDisplay && !fxLoading && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"><i className="fa-solid fa-circle-exclamation mr-2" />{fxData.error}</div>}
+          {fxData && !fxData.error && form.amountDisplay && !fxLoading && (
             <div className="bg-[#F0F3F8] rounded-xl p-4 space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="text-[#52657A]">Transfer amount</span>
@@ -623,7 +629,7 @@ export default function TransfersPage() {
             {[
               { label:'From',                value:`${sender?.display_name} · ${sender?.account_number}` },
               { label:'To',                  value: transferType === 'internal' ? `${recipientLookup?.accountHolder} · ${recipientLookup?.accountNumber}` : form.recipientName },
-              ...(transferType === 'international' && form.recipientBankName ? [{ label:'Bank', value: form.recipientBankName }] : []),
+              ...(transferType !== 'internal' && form.recipientBankName ? [{ label:'Bank', value: form.recipientBankName }] : []),
               { label:'Transfer amount',     value: fmt(amount, sender?.currency_code) },
               ...(sender?.currency_code !== form.destinationCurrency
                 ? [{ label:'Exchange rate', value: `1 ${sender?.currency_code} = ${fxData.rate?.toFixed(4)} ${form.destinationCurrency}` }]
@@ -667,10 +673,11 @@ export default function TransfersPage() {
               <i className="fa-solid fa-circle-check text-green-500 text-3xl" />
             </div>
             <div>
-              <p className="text-xl font-bold text-[#071D36]">Transfer Successful</p>
+              <p className="text-xl font-bold text-[#071D36]">Transfer submitted</p>
               <p className="text-sm text-[#52657A] mt-1">
                 {fmt(result.amountMinor, sender?.currency_code)} sent to <strong className="text-[#071D36]">{result.recipientName}</strong>
               </p>
+              {transferType !== 'internal' && <p className="mt-2 text-xs text-amber-700">This bank instruction is recorded as submitted. Settlement depends on a connected banking partner.</p>}
             </div>
           </div>
 
@@ -685,7 +692,7 @@ export default function TransfersPage() {
               { label:'Recipient received',value: fmt(result.fxData?.creditMinor, result.fxData ? form.destinationCurrency : sender?.currency_code) },
               { label:'Recipient',         value: result.recipientName },
               { label:'Date & time',       value: new Date().toLocaleString('en-GB', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) },
-              { label:'Status',            value: 'Completed' },
+              { label:'Status',            value: 'Submitted for processing' },
             ].map(({ label, value }) => (
               <div key={label} className="flex items-start justify-between gap-4">
                 <span className="text-xs text-[#52657A]">{label}</span>
