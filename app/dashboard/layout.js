@@ -9,18 +9,19 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
 export default function DashboardLayout({ children }) {
   const router = useRouter();
+  const hasSupabase = Boolean(getSupabaseBrowserClient());
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(hasSupabase);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notificationError, setNotificationError] = useState('');
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
 
     if (!supabase) {
       // Credentials not configured — still show dashboard shell in dev
-      setLoading(false);
       return;
     }
 
@@ -54,13 +55,14 @@ export default function DashboardLayout({ children }) {
       setProfile(profileData || {});
 
       // Fetch unread notification count
-      const { count } = await supabase
+      const { count, error: notificationQueryError } = await supabase
         .from('notifications')
         .select('id', { count: 'exact', head: true })
         .eq('user_id', session.user.id)
         .eq('read', false);
 
-      setUnreadCount(count || 0);
+      if (notificationQueryError) { console.error('[SORELO] Notification count query failed:', notificationQueryError.message); setNotificationError('Notifications are temporarily unavailable.'); }
+      else setUnreadCount(count ?? 0);
       setLoading(false);
     }
 
@@ -126,6 +128,7 @@ export default function DashboardLayout({ children }) {
           unreadCount={unreadCount}
           onMenuOpen={() => setSidebarOpen(true)}
         />
+        {notificationError && <div role="alert" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">{notificationError}</div>}
 
         {/* Scrollable page content */}
         <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">

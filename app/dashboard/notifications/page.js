@@ -23,24 +23,27 @@ const CATEGORY_ICONS = {
 };
 
 export default function NotificationsPage() {
+  const hasSupabase = Boolean(getSupabaseBrowserClient());
   const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(hasSupabase);
   const [activeCategory, setActiveCategory] = useState('all');
   const [marking, setMarking] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) { setLoading(false); return; }
+    if (!supabase) return;
 
     async function load() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { setLoading(false); return; }
-      const { data } = await supabase
+      const { data, error: queryError } = await supabase
         .from('notifications')
         .select('*')
         .eq('user_id', session.user.id)
         .order('created_at', { ascending: false });
-      setNotifications(data || []);
+      if (queryError) { console.error('[SORELO] Notifications query failed:', queryError.message); setError('Notifications are currently unavailable. Please try again shortly.'); }
+      else setNotifications(data || []);
       setLoading(false);
     }
     load();
@@ -52,12 +55,13 @@ export default function NotificationsPage() {
     if (!supabase) { setMarking(false); return; }
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) { setMarking(false); return; }
-    await supabase
+    const { error: updateError } = await supabase
       .from('notifications')
       .update({ read: true })
       .eq('user_id', session.user.id)
       .eq('read', false);
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    if (updateError) { console.error('[SORELO] Mark notifications read failed:', updateError.message); setError('Unable to mark notifications as read. Please try again.'); }
+    else setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     setMarking(false);
   };
 
@@ -87,6 +91,7 @@ export default function NotificationsPage() {
           ) : null
         }
       />
+      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
       {/* Category filter */}
       <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1">

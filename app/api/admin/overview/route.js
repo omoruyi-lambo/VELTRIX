@@ -29,7 +29,7 @@ export async function GET(request) {
       if (pageUsers.length < 1000) break;
     }
 
-    const [accountCount, activeAccountCount, balances, transfers, pendingTransfers, completedTransfers, transferCount, conversations] = await Promise.all([
+    const [accountCount, activeAccountCount, balances, transfers, pendingTransfers, completedTransfers, transferCount, conversations, unreadSupportMessages] = await Promise.all([
       supabase.from('financial_accounts').select('id', { count: 'exact', head: true }),
       supabase.from('financial_accounts').select('id', { count: 'exact', head: true }).eq('status', 'active'),
       loadAllBalances(supabase),
@@ -37,16 +37,27 @@ export async function GET(request) {
       supabase.from('sim_transfers').select('id', { count: 'exact', head: true }).in('status', ['pending', 'processing', 'compliance_review']),
       supabase.from('sim_transfers').select('id', { count: 'exact', head: true }).eq('status', 'completed'),
       supabase.from('sim_transfers').select('id', { count: 'exact', head: true }),
-      supabase.from('support_conversations').select('id, status, unread_by_admin, last_message_at').in('status', ['open', 'waiting', 'active', 'escalated']),
+      supabase.from('support_conversations').select('id, status, last_message_at').in('status', ['open', 'waiting', 'active', 'escalated']),
+      supabase.from('support_messages').select('id, conversation_id, unread_by_admin, sender_type').eq('unread_by_admin', true).eq('sender_type', 'customer'),
     ]);
 
-    const queryErrors = [accountCount, activeAccountCount, balances, transfers, pendingTransfers, completedTransfers, transferCount, conversations]
+    const queryErrors = [accountCount, activeAccountCount, balances, transfers, pendingTransfers, completedTransfers, transferCount, conversations, unreadSupportMessages]
       .filter(result => result.error);
-    if (queryErrors.length) return NextResponse.json({ error: `Unable to load admin metrics: ${queryErrors[0].error.message}` }, { status: 500 });
+    if (queryErrors.length) {
+      console.error('[SORELO] Admin metrics query failed:', queryErrors[0].error.message);
+      return NextResponse.json({ error: 'Unable to load admin metrics. Please try again shortly.' }, { status: 500 });
+    }
 
     const balanceRows = balances.data || [];
     const transferRows = transfers.data || [];
-    const openConversations = conversations.data || [];
+    const unreadByConversation = (unreadSupportMessages.data || []).reduce((counts, message) => {
+      counts[message.conversation_id] = (counts[message.conversation_id] || 0) + 1;
+      return counts;
+    }, {});
+    const openConversations = (conversations.data || []).map(conversation => ({
+      ...conversation,
+      unread_by_admin: unreadByConversation[conversation.id] || 0,
+    }));
     const balancesByCurrency = balanceRows.reduce((totals, balance) => {
       totals[balance.currency_code] = (totals[balance.currency_code] || 0) + Number(balance.balance_minor || 0);
       return totals;
@@ -64,7 +75,7 @@ export async function GET(request) {
         pendingTransfers: pendingTransfers.count ?? 0,
         completedTransfers: completedTransfers.count ?? 0,
         totalTransferActivity: transferCount.count ?? 0,
-        pendingSupport: openConversations.length,
+        pendingSupport: Object.values(unreadByConversation).reduce((total, count) => total + count, 0),
       },
       recentTransactions: transferRows,
       recentTransfers: transferRows,
@@ -72,6 +83,7 @@ export async function GET(request) {
       pendingSupportConversations: openConversations,
     });
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error('[SORELO] Admin metrics failed:', error.message);
+    return NextResponse.json({ error: 'Unable to load admin metrics. Please try again shortly.' }, { status: 500 });
   }
 }
