@@ -12,6 +12,7 @@ import { INTERNATIONAL_DESTINATIONS, validateIban, validateSwift } from '@/lib/i
 import { sendSoreloEmail } from '@/lib/email/resendService';
 import { transactionTemplate } from '@/lib/email/templates';
 import { isSupportedCurrency } from '@/lib/currencies';
+import { getBankById } from '@/lib/services/bankDirectory';
 
 async function getUser(supabase, request) {
   const token = (request.headers.get('authorization') || '').replace('Bearer ', '');
@@ -61,7 +62,7 @@ export async function POST(request) {
     if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
     const body = await request.json().catch(() => ({}));
-    const {
+    let {
       transferType,
       senderAccountId,
       amountMinor,
@@ -80,6 +81,8 @@ export async function POST(request) {
       recipientBankAddress,
       recipientBankCountry,
       bankIdentification,
+      bankDirectoryId,
+      paymentMethod,
       idempotencyKey,
     } = body;
 
@@ -175,11 +178,44 @@ export async function POST(request) {
     if (destinationConfig.iban && !validateIban(recipientIban)) {
       return NextResponse.json({ error: 'A valid recipient IBAN is required' }, { status: 400 });
     }
-    if (destinationConfig.swiftRequired && !validateSwift(recipientBic)) {
+    if (destinationConfig.swiftRequired && !validateSwift(recipientBic) && !bankDirectoryId) {
       return NextResponse.json({ error: 'A valid SWIFT/BIC is required' }, { status: 400 });
     }
-    if (destinationConfig.routingRequired && !recipientRoutingCode?.trim()) {
+    if (destinationConfig.routingRequired && !recipientRoutingCode?.trim() && !bankDirectoryId) {
       return NextResponse.json({ error: `${destinationConfig.routingLabel} is required` }, { status: 400 });
+    }
+
+    // Never trust bank details or identifiers supplied by the browser. If a directory
+    // selection is present, resolve it again from the server-side verified directory.
+    let resolvedBankIdentification = bankIdentification || null;
+    if (bankDirectoryId) {
+      const directoryResult = await getBankById(destinationEntry[0], bankDirectoryId);
+      if (!directoryResult.available) {
+        return NextResponse.json({ error: directoryResult.error || 'The bank directory is unavailable. Enter verified bank details manually.' }, { status: 503 });
+      }
+      if (!directoryResult.bank) {
+        return NextResponse.json({ error: 'The selected bank is no longer available. Please select it again.' }, { status: 400 });
+      }
+      const bank = directoryResult.bank;
+      resolvedBankIdentification = {
+        status: 'directory_selected',
+        source: bank.provider,
+        directoryId: bank.id,
+        bankCode: bank.bankCode || null,
+        paymentMethod: bank.supportedTransferMethods.includes(paymentMethod) ? paymentMethod : (bank.supportedTransferMethods[0] || transferType),
+        bank: {
+          officialName: bank.name,
+          country: bank.countryCode,
+          address: bank.branchAddress,
+          swiftBic: bank.swiftBic,
+          routingInformation: bank.bankCode,
+          logoUrl: bank.logoUrl,
+        },
+        retrievedAt: directoryResult.retrievedAt || null,
+      };
+      if (bank.bankCode && !recipientRoutingCode) recipientRoutingCode = bank.bankCode;
+      if (bank.swiftBic && !recipientBic) recipientBic = bank.swiftBic;
+      if (bank.branchAddress && !recipientBankAddress) recipientBankAddress = bank.branchAddress;
     }
 
     const result = await executeInternationalSimTransfer({
@@ -196,7 +232,7 @@ export async function POST(request) {
       recipientRoutingCode:  recipientRoutingCode || null,
       recipientBankAddress:  recipientBankAddress || null,
       recipientBankCountry:  destinationEntry?.[0] || recipientBankCountry || null,
-      bankIdentification:    bankIdentification || null,
+      bankIdentification:    resolvedBankIdentification,
       destinationCurrency:   destinationCurrency || senderAccount.currency_code,
       description,
       transferReference,

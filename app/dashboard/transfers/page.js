@@ -66,6 +66,12 @@ export default function TransfersPage() {
 
   const [bankLookup, setBankLookup] = useState(null);
   const [bankLookupLoading, setBankLookupLoading] = useState(false);
+  const [directoryBanks, setDirectoryBanks] = useState([]);
+  const [directoryLoading, setDirectoryLoading] = useState(false);
+  const [directoryError, setDirectoryError] = useState('');
+  const [directoryAvailable, setDirectoryAvailable] = useState(false);
+  const [bankSearch, setBankSearch] = useState('');
+  const [selectedBank, setSelectedBank] = useState(null);
   const [submissionIdempotencyKey, setSubmissionIdempotencyKey] = useState('');
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [receiptError, setReceiptError] = useState('');
@@ -151,9 +157,11 @@ export default function TransfersPage() {
         recipientName:          b.recipient_name,
         recipientAccountNumber: b.account_number || '',
         recipientBankName:      b.bank_name || '',
-        recipientCountry:       b.country_code || '',
+        recipientCountry:       INTERNATIONAL_DESTINATIONS[b.country_code]?.name || b.country_code || '',
+        recipientCountryCode:   b.country_code || '',
         recipientIban:          b.iban || '',
         recipientBic:           b.bic || '',
+        recipientRoutingCode:   b.sort_code || '',
         destinationCurrency:    b.currency_code,
       }));
     }
@@ -198,6 +206,46 @@ export default function TransfersPage() {
       setBankLookupLoading(false);
     }
   }, [form.recipientCountryCode, form.recipientBic, form.recipientIban, form.recipientRoutingCode, getToken]);
+
+  const handleCountryChange = (event) => {
+    const code = event.target.value;
+    setForm(f => ({ ...f, recipientCountryCode: code, recipientCountry: INTERNATIONAL_DESTINATIONS[code]?.name || '', destinationCurrency: INTERNATIONAL_DESTINATIONS[code]?.currency || f.destinationCurrency, recipientBankName: '', recipientBic: '', recipientRoutingCode: '', recipientIban: '' }));
+    setSelectedBank(null);
+    setDirectoryBanks([]);
+    setDirectoryError('');
+    setBankSearch('');
+    setBankLookup(null);
+  };
+
+  useEffect(() => {
+    if (transferType === 'internal' || !form.recipientCountryCode) {
+      setDirectoryBanks([]); setDirectoryAvailable(false); setDirectoryError(''); return;
+    }
+    let cancelled = false;
+    async function loadBanks() {
+      setDirectoryLoading(true); setDirectoryError(''); setDirectoryBanks([]); setDirectoryAvailable(false);
+      try {
+        const token = await getToken();
+        const response = await fetch(`/api/transfers/banks?countryCode=${encodeURIComponent(form.recipientCountryCode)}`, { headers: { Authorization: `Bearer ${token}` } });
+        const data = await response.json().catch(() => ({}));
+        if (cancelled) return;
+        setDirectoryBanks(Array.isArray(data.banks) ? data.banks : []);
+        setDirectoryAvailable(Boolean(data.available));
+        if (!response.ok || data.error) setDirectoryError(data.error || 'The bank directory is unavailable.');
+        else if (!data.available) setDirectoryError(data.message || 'No verified bank directory is configured for this country.');
+      } catch {
+        if (!cancelled) setDirectoryError('Unable to retrieve banks right now. You can enter verified bank details manually.');
+      } finally { if (!cancelled) setDirectoryLoading(false); }
+    }
+    loadBanks();
+    return () => { cancelled = true; };
+  }, [transferType, form.recipientCountryCode, getToken]);
+
+  const selectDirectoryBank = (bank) => {
+    setSelectedBank(bank);
+    setForm(f => ({ ...f, recipientBankName: bank.name, recipientBic: bank.swiftBic || f.recipientBic, recipientRoutingCode: bank.bankCode || f.recipientRoutingCode, recipientBankAddress: bank.branchAddress || f.recipientBankAddress }));
+    setBankSearch('');
+  };
 
   const setF = (key) => (e) => { setForm(f => ({ ...f, [key]: e.target.value })); setError(''); };
   const sender   = accounts.find(a => a.id === form.senderAccountId);
@@ -315,6 +363,11 @@ export default function TransfersPage() {
           recipientIban:          form.recipientIban || undefined,
           recipientBic:           form.recipientBic || undefined,
           recipientRoutingCode:   form.recipientRoutingCode || undefined,
+          bankDirectoryId:        selectedBank?.id || undefined,
+          bankCode:               selectedBank?.bankCode || undefined,
+          bankProvider:           selectedBank?.provider || undefined,
+          paymentMethod:          selectedBank?.supportedTransferMethods?.[0] || transferType,
+          bankIdentification: selectedBank ? { status: 'directory_selected', source: selectedBank.provider, directoryId: selectedBank.id, bankCode: selectedBank.bankCode, paymentMethod: selectedBank.supportedTransferMethods?.[0] || transferType } : undefined,
         }),
       };
 
@@ -344,7 +397,7 @@ export default function TransfersPage() {
     setSavingBenef(true);
     try {
       const tok = await getToken();
-      const r   = await fetch('/api/transfers/beneficiaries', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${tok}` }, body: JSON.stringify({ nickname: newBenef.nickname, recipientName: newBenef.recipientName, recipientType:'external', bankName: newBenef.bankName||undefined, accountNumber: newBenef.accountNumber||undefined, iban: newBenef.iban||undefined, bic: newBenef.bic||undefined, currencyCode: newBenef.currencyCode, countryCode: newBenef.countryCode||undefined }) });
+      const r   = await fetch('/api/transfers/beneficiaries', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${tok}` }, body: JSON.stringify({ nickname: newBenef.nickname, recipientName: newBenef.recipientName, recipientType:'external', bankName: newBenef.bankName||undefined, accountNumber: newBenef.accountNumber||undefined, iban: newBenef.iban||undefined, bic: newBenef.bic||undefined, currencyCode: newBenef.currencyCode, countryCode: newBenef.countryCode||undefined, bankDirectoryId: selectedBank?.id, bankCode: selectedBank?.bankCode, bankProvider: selectedBank?.provider, paymentMethod: selectedBank?.supportedTransferMethods?.[0] || transferType }) });
       const d = await r.json();
       if (d.beneficiary) { setBeneficiaries(p => [d.beneficiary, ...p]); setShowBenefForm(false); setNewBenef({ nickname:'', recipientName:'', bankName:'', accountNumber:'', iban:'', bic:'', currencyCode:'GBP', countryCode:'' }); }
     } finally { setSavingBenef(false); }
@@ -382,6 +435,7 @@ export default function TransfersPage() {
   }
 
   const destination = INTERNATIONAL_DESTINATIONS[form.recipientCountryCode];
+  const visibleDirectoryBanks = directoryBanks.filter(bank => [bank.name, bank.bankCode, bank.swiftBic].some(value => value?.toLowerCase().includes(bankSearch.trim().toLowerCase())));
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -504,7 +558,21 @@ export default function TransfersPage() {
                     <input type="text" value={form[key]} onChange={setF(key)} placeholder={placeholder} className={inputCls} />
                   </div>
                 ))}
-                <div className="space-y-1.5"><label className="text-sm font-medium text-[#071D36]">Destination country <span className="text-[#2687B4]">*</span></label><select value={form.recipientCountryCode} onChange={e => { const code = e.target.value; setForm(f => ({ ...f, recipientCountryCode: code, recipientCountry: INTERNATIONAL_DESTINATIONS[code]?.name || '', destinationCurrency: INTERNATIONAL_DESTINATIONS[code]?.currency || f.destinationCurrency })); }} className={inputCls}><option value="">Select country</option>{Object.entries(INTERNATIONAL_DESTINATIONS).filter(([, item]) => CURRENCIES.includes(item.currency)).map(([code, item]) => <option key={code} value={code}>{item.name} ({item.currency})</option>)}</select></div>
+                <div className="space-y-1.5"><label className="text-sm font-medium text-[#071D36]">Destination country <span className="text-[#2687B4]">*</span></label><select value={form.recipientCountryCode} onChange={handleCountryChange} className={inputCls}><option value="">Select country</option>{Object.entries(INTERNATIONAL_DESTINATIONS).filter(([, item]) => CURRENCIES.includes(item.currency)).map(([code, item]) => <option key={code} value={code}>{item.name} ({item.currency})</option>)}</select></div>
+                <div className="sm:col-span-2 space-y-2 rounded-xl border border-[#dce3ec] bg-[#F8FAFC] p-3">
+                  <label htmlFor="bank-directory-search" className="text-sm font-medium text-[#071D36]">Search destination bank</label>
+                  {directoryLoading && <p className="text-xs text-[#52657A]"><i className="fa-solid fa-spinner fa-spin mr-2" />Retrieving verified banks…</p>}
+                  {!directoryLoading && directoryError && <p className="text-xs text-amber-700"><i className="fa-solid fa-circle-info mr-2" />{directoryError}</p>}
+                  {!directoryLoading && directoryAvailable && (
+                    <>
+                      <input id="bank-directory-search" type="search" value={bankSearch} onChange={e => setBankSearch(e.target.value)} placeholder="Search by bank name, code or SWIFT/BIC" className={inputCls} role="combobox" aria-expanded="true" aria-controls="bank-directory-options" />
+                      {selectedBank && <div className="flex items-center justify-between rounded-lg border border-[#b8d8ef] bg-white px-3 py-2 text-sm"><span className="font-semibold text-[#071D36]">{selectedBank.name}{selectedBank.bankCode ? ` · ${selectedBank.bankCode}` : ''}</span><button type="button" onClick={() => { setSelectedBank(null); setForm(f => ({ ...f, recipientBankName:'', recipientBic:'', recipientRoutingCode:'' })); }} className="text-[#2687B4] hover:underline">Change</button></div>}
+                      {!selectedBank && <div id="bank-directory-options" role="listbox" className="max-h-48 overflow-y-auto rounded-lg border border-[#dce3ec] bg-white">
+                        {visibleDirectoryBanks.length ? visibleDirectoryBanks.map(bank => <button type="button" role="option" aria-selected={false} key={bank.id} onClick={() => selectDirectoryBank(bank)} className="flex w-full items-center gap-3 border-b border-[#eef2f6] px-3 py-2.5 text-left last:border-0 hover:bg-[#F0F3F8]"><span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded bg-[#F0F3F8] text-xs font-bold text-[#52657A]">{bank.logoUrl ? <img src={bank.logoUrl} alt="" className="h-full w-full object-contain" /> : bank.name.slice(0, 2).toUpperCase()}</span><span className="min-w-0"><span className="block truncate text-sm font-medium text-[#071D36]">{bank.name}</span><span className="block truncate text-xs text-[#52657A]">{[bank.bankCode, bank.swiftBic].filter(Boolean).join(' · ') || 'Bank details available after selection'}</span></span></button>) : <p className="p-3 text-xs text-[#52657A]">No verified banks match this search.</p>}
+                      </div>}
+                    </>
+                  )}
+                </div>
                 {destination?.routingRequired && <div className="space-y-1.5"><label className="text-sm font-medium text-[#071D36]">{destination.routingLabel} <span className="text-[#2687B4]">*</span></label><input value={form.recipientRoutingCode} onChange={setF('recipientRoutingCode')} className={inputCls} placeholder={destination.routingLabel} /></div>}
               </div>
             </div>
