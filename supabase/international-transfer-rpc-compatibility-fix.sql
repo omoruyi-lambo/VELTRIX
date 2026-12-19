@@ -74,7 +74,7 @@ CREATE OR REPLACE FUNCTION public.execute_sim_international_transfer(
   p_bank_identification_source TEXT,
   p_bank_identification_metadata JSONB,
   p_estimated_processing TEXT,
-  p_transfer_type TEXT DEFAULT 'international'
+  p_transfer_type TEXT
 )
 RETURNS UUID
 LANGUAGE plpgsql
@@ -162,6 +162,8 @@ BEGIN
   RETURN v_transfer_id;
 END;
 $$;
+
+GRANT USAGE ON SCHEMA public TO service_role;
 
 REVOKE ALL ON FUNCTION public.execute_sim_international_transfer(
   TEXT, TEXT, UUID, UUID, UUID, TEXT, BIGINT, TEXT, TEXT, TEXT, TEXT,
