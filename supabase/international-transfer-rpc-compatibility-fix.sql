@@ -28,8 +28,15 @@ CREATE TABLE IF NOT EXISTS public.transfer_status_history (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Function identity is based on argument types, not argument names. Drop any
--- older 31-argument overload so the named PostgREST arguments below are exact.
+-- Function identity is based on argument types, not argument names. Remove the
+-- old 30-argument and conflicting 31-argument overloads so the named
+-- PostgREST arguments below are exact and unambiguous.
+DROP FUNCTION IF EXISTS public.execute_sim_international_transfer(
+  TEXT, TEXT, UUID, UUID, UUID, TEXT, BIGINT, TEXT, TEXT, TEXT, TEXT,
+  TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BIGINT, NUMERIC, TEXT, TIMESTAMPTZ,
+  BIGINT, BIGINT, TEXT, TEXT, UUID, TEXT, TEXT, JSONB, TEXT
+);
+
 DROP FUNCTION IF EXISTS public.execute_sim_international_transfer(
   TEXT, TEXT, UUID, UUID, UUID, TEXT, BIGINT, TEXT, TEXT, TEXT, TEXT,
   TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BIGINT, NUMERIC, TEXT, TIMESTAMPTZ,
