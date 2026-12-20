@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS public.transfer_processing_controls (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   enabled BOOLEAN NOT NULL DEFAULT FALSE,
   pending_duration_days INTEGER NOT NULL DEFAULT 5 CHECK (pending_duration_days BETWEEN 1 AND 365),
+  customer_facing_reason TEXT,
   customer_reason TEXT NOT NULL DEFAULT 'Your transfer is undergoing additional processing and verification. Please allow up to 5 days for the review process to be completed.',
   transfer_scope TEXT NOT NULL DEFAULT 'all' CHECK (transfer_scope IN ('all','international','external','internal')),
   updated_by UUID REFERENCES auth.users(id),
@@ -15,6 +16,13 @@ CREATE TABLE IF NOT EXISTS public.transfer_processing_controls (
 INSERT INTO public.transfer_processing_controls (id)
 SELECT gen_random_uuid()
 WHERE NOT EXISTS (SELECT 1 FROM public.transfer_processing_controls);
+
+ALTER TABLE public.transfer_processing_controls
+  ADD COLUMN IF NOT EXISTS customer_facing_reason TEXT;
+
+UPDATE public.transfer_processing_controls
+SET customer_facing_reason = COALESCE(customer_facing_reason, customer_reason)
+WHERE customer_facing_reason IS NULL;
 
 ALTER TABLE public.transfer_processing_controls ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.transfer_processing_controls FROM anon, authenticated;
@@ -139,7 +147,7 @@ BEGIN
     p_debit_amount_minor, p_recipient_name, p_recipient_account_id, p_recipient_user_id,
     p_destination_currency, p_credit_amount_minor, p_exchange_rate, p_fee_minor,
     p_total_debit_minor, p_description, p_transfer_reference, p_beneficiary_id, TRUE,
-    CASE WHEN v_pending THEN v_control.customer_reason END,
+    CASE WHEN v_pending THEN COALESCE(v_control.customer_facing_reason, v_control.customer_reason) END,
     CASE WHEN v_pending THEN v_control.pending_duration_days END,
     CASE WHEN v_pending THEN NOW() END,
     CASE WHEN v_pending THEN NOW() + make_interval(days => v_control.pending_duration_days) END,
@@ -148,7 +156,7 @@ BEGIN
 
   INSERT INTO public.transfer_status_history(transfer_id, previous_status, new_status, changed_by, change_reason)
   VALUES (v_transfer_id, NULL, CASE WHEN v_pending THEN 'pending' ELSE 'completed' END,
-    p_sender_user_id, CASE WHEN v_pending THEN v_control.customer_reason ELSE 'Internal simulated transfer completed' END);
+    p_sender_user_id, CASE WHEN v_pending THEN COALESCE(v_control.customer_facing_reason, v_control.customer_reason) ELSE 'Internal simulated transfer completed' END);
   RETURN v_transfer_id;
 END; $$;
 
@@ -209,14 +217,14 @@ BEGIN
     p_exchange_rate, p_fx_provider, p_fx_retrieved_at, p_fee_minor, p_total_debit_minor,
     p_description, p_transfer_reference, TRUE, p_estimated_processing,
     COALESCE(p_bank_identification_status, 'not_requested'), p_bank_identification_source,
-    COALESCE(p_bank_identification_metadata, '{}'::jsonb), CASE WHEN v_pending THEN v_control.customer_reason END,
+    COALESCE(p_bank_identification_metadata, '{}'::jsonb), CASE WHEN v_pending THEN COALESCE(v_control.customer_facing_reason, v_control.customer_reason) END,
     CASE WHEN v_pending THEN v_control.pending_duration_days END, CASE WHEN v_pending THEN NOW() END,
     CASE WHEN v_pending THEN NOW() + make_interval(days => v_control.pending_duration_days) END,
     CASE WHEN v_pending THEN NULL ELSE NOW() END, NULL
   ) RETURNING id INTO v_transfer_id;
   INSERT INTO public.transfer_status_history(transfer_id, previous_status, new_status, changed_by, change_reason)
   VALUES (v_transfer_id, NULL, CASE WHEN v_pending THEN 'pending' ELSE 'sent_to_intermediary' END,
-    p_sender_user_id, CASE WHEN v_pending THEN v_control.customer_reason ELSE 'Simulated external bank instruction submitted' END);
+    p_sender_user_id, CASE WHEN v_pending THEN COALESCE(v_control.customer_facing_reason, v_control.customer_reason) ELSE 'Simulated external bank instruction submitted' END);
   RETURN v_transfer_id;
 END; $$;
 

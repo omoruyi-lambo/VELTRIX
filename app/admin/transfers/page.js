@@ -91,9 +91,10 @@ export default function AdminTransfersPage() {
     if (!controls) return;
     setSavingControls(true);
     try {
+      const currentToken = await getToken();
       const response = await fetch('/api/admin/transfer-controls', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(controls),
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${currentToken}` },
+        body: JSON.stringify({ ...controls, customer_facing_reason: controls.customer_facing_reason || controls.customer_reason }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to save controls');
@@ -206,7 +207,7 @@ export default function AdminTransfersPage() {
             <label className="text-xs text-[#52657A]">Affected transfers<select value={controls.transfer_scope} onChange={e => setControls({ ...controls, transfer_scope: e.target.value })} className="mt-1 w-full rounded-lg border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]"><option value="all">All new transfers</option><option value="international">International only</option><option value="external">External only</option><option value="internal">Internal only</option></select></label>
             <button onClick={saveControls} disabled={savingControls} className="self-end rounded-lg bg-[#071D36] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{savingControls ? 'Saving…' : 'Save controls'}</button>
           </div>
-          <label className="block text-xs text-[#52657A]">Customer-facing reason<textarea value={controls.customer_reason} onChange={e => setControls({ ...controls, customer_reason: e.target.value })} rows={2} maxLength={500} className="mt-1 w-full rounded-lg border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]" /></label>
+          <label className="block text-xs text-[#52657A]">Customer-facing reason<textarea value={controls.customer_facing_reason || controls.customer_reason || ''} onChange={e => setControls({ ...controls, customer_facing_reason: e.target.value, customer_reason: e.target.value })} rows={2} maxLength={500} className="mt-1 w-full rounded-lg border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]" /></label>
         </>}
       </div>
 

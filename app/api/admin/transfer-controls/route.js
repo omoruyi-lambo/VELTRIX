@@ -30,7 +30,7 @@ export async function PATCH(request) {
     const body = await request.json().catch(() => ({}));
     const enabled = Boolean(body.enabled);
     const duration = Number(body.pending_duration_days);
-    const reason = String(body.customer_reason || '').trim();
+    const reason = String(body.customer_facing_reason || body.customer_reason || '').trim();
     const scope = String(body.transfer_scope || 'all');
     if (!Number.isInteger(duration) || duration < 1 || duration > 365) {
       return NextResponse.json({ error: 'Pending duration must be a whole number from 1 to 365 days.' }, { status: 400 });
@@ -42,7 +42,7 @@ export async function PATCH(request) {
     const { data: before } = await auth.supabase.from('transfer_processing_controls').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle();
     const { data, error } = await auth.supabase.from('transfer_processing_controls').upsert({
       id: before?.id,
-      enabled, pending_duration_days: duration, customer_reason: reason,
+      enabled, pending_duration_days: duration, customer_facing_reason: reason, customer_reason: reason,
       transfer_scope: scope, updated_by: auth.user.id, updated_at: new Date().toISOString(),
     }, { onConflict: 'id' }).select('*').single();
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
