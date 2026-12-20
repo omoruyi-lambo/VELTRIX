@@ -42,7 +42,11 @@ export default function AdminTransfersPage() {
   const [transfers,    setTransfers]    = useState([]);
   const [loading,      setLoading]      = useState(true);
   const [selected,     setSelected]     = useState(null);
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState(() => {
+    if (typeof window === 'undefined') return 'All';
+    const requestedStatus = new URLSearchParams(window.location.search).get('status');
+    return requestedStatus?.toLowerCase() === 'pending' ? 'Pending' : 'All';
+  });
   const [typeFilter,   setTypeFilter]   = useState('All');
   const [search,       setSearch]       = useState('');
   const [countryFilter, setCountryFilter] = useState('All');
@@ -266,10 +270,10 @@ export default function AdminTransfersPage() {
         ))}
       </div>
 
-      <button type="button" onClick={openPendingInbox} className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left hover:bg-amber-100">
+      <a href="/admin/transfers?status=pending" onClick={event => { event.preventDefault(); openPendingInbox(); window.history.pushState({}, '', '/admin/transfers?status=pending'); }} className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left hover:bg-amber-100">
         <span><strong className="text-sm text-amber-900">Pending Transfers Inbox</strong><span className="ml-2 text-xs text-amber-700">Review transfers awaiting admin action</span></span>
         <span className="rounded-full bg-amber-600 px-2.5 py-1 text-xs font-bold text-white">{totals.pending}</span>
-      </button>
+      </a>
 
       <div ref={transferListRef} id="admin-transfer-list" className="flex gap-5 flex-1 min-h-0" style={{ maxHeight:'calc(100vh - 320px)' }}>
         {/* List */}
