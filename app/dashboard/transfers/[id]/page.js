@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
-const STEPS = ['initiated','processing','compliance_review','sent_to_intermediary','received_by_destination','completed'];
+const STEPS = ['initiated','pending','review_required','processing','compliance_review','sent_to_intermediary','received_by_destination','completed'];
 const LABELS = {
-  initiated:'Transfer initiated', processing:'Processing', compliance_review:'Compliance review',
+  initiated:'Transfer initiated', pending:'Pending review', review_required:'Review required', processing:'Processing', compliance_review:'Compliance review',
   sent_to_intermediary:'Sent to intermediary bank',
   received_by_destination:'Received by destination bank', completed:'Completed',
 };
@@ -55,6 +55,14 @@ export default function TransferTrackingPage({ params }) {
           <div><p className="text-xs text-[#52657A]">Current status</p><p className="font-semibold capitalize text-[#071D36]">{transfer.status.replaceAll('_',' ')}</p></div>
         </div>
       </div>
+
+      {['pending', 'review_required'].includes(transfer.status) && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+          <p className="font-bold">This transfer is pending review</p>
+          <p className="mt-1">{transfer.pending_reason || 'Your transfer is undergoing additional processing and verification.'}</p>
+          {transfer.pending_review_at && <p className="mt-2 text-xs font-semibold">Expected review date: {new Date(transfer.pending_review_at).toLocaleDateString('en-GB')}</p>}
+        </div>
+      )}
 
       <div className="rounded-2xl border border-[#e4e9f0] bg-white p-6">
         {isTerminal ? (

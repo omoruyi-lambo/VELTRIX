@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
-const STATUS_FILTERS = ['All','Pending','Processing','Completed','Failed','Cancelled','Reversed'];
+const STATUS_FILTERS = ['All','Pending','Review Required','Processing','Completed','Failed','Cancelled','Rejected','Reversed'];
 const TYPE_FILTERS   = ['All','Internal','External','International'];
 const SIM_NOTICE     = 'SORELO: All transfers shown are simulated. No real funds were moved.';
 const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$' };
@@ -23,6 +23,7 @@ function statusBadge(status) {
   const map = {
     completed:  'bg-green-50 text-green-700 border-green-200',
     pending:    'bg-amber-50 text-amber-700 border-amber-200',
+    review_required: 'bg-orange-50 text-orange-700 border-orange-200',
     processing: 'bg-blue-50 text-blue-700 border-blue-200',
     failed:     'bg-red-50 text-red-700 border-red-200',
     cancelled:  'bg-[#F0F3F8] text-[#52657A] border-[#e4e9f0]',
@@ -52,6 +53,10 @@ export default function AdminTransfersPage() {
   const [adminNote,    setAdminNote]    = useState('');
   const [savingNote,   setSavingNote]   = useState(false);
   const [token,        setToken]        = useState('');
+  const [controls, setControls] = useState(null);
+  const [savingControls, setSavingControls] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewReason, setReviewReason] = useState('');
 
   const getToken = useCallback(async () => {
     const supabase = getSupabaseBrowserClient();
@@ -68,11 +73,47 @@ export default function AdminTransfersPage() {
     setLoading(false);
   }, [getToken]);
 
+  const loadControls = useCallback(async () => {
+    const tok = await getToken();
+    const response = await fetch('/api/admin/transfer-controls', { headers: { Authorization: `Bearer ${tok}` } });
+    const result = await response.json();
+    if (response.ok) setControls(result.controls || null);
+  }, [getToken]);
+
   useEffect(() => {
     const initialLoad = setTimeout(() => loadTransfers(), 0);
     getToken().then(setToken);
-    return () => clearTimeout(initialLoad);
-  }, [loadTransfers, getToken]);
+    const controlsLoad = setTimeout(() => loadControls(), 0);
+    return () => { clearTimeout(initialLoad); clearTimeout(controlsLoad); };
+  }, [loadTransfers, getToken, loadControls]);
+
+  const saveControls = async () => {
+    if (!controls) return;
+    setSavingControls(true);
+    try {
+      const response = await fetch('/api/admin/transfer-controls', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(controls),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to save controls');
+      setControls(result.controls);
+    } catch (error) { alert(error.message); } finally { setSavingControls(false); }
+  };
+
+  const reviewPending = async (status) => {
+    if (!selected || !reviewReason.trim()) return;
+    setReviewing(true);
+    try {
+      const response = await fetch(`/api/admin/transfers/${selected.id}/status`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status, reason: reviewReason.trim() }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to update pending transfer');
+      setReviewReason(''); setSelected(null); await loadTransfers();
+    } catch (error) { alert(error.message); } finally { setReviewing(false); }
+  };
 
   const handleReverse = async () => {
     if (!selected || !reverseNote.trim()) return;
@@ -148,6 +189,25 @@ export default function AdminTransfersPage() {
       <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-800">
         <i className="fa-solid fa-triangle-exclamation mt-0.5 flex-shrink-0" />
         {SIM_NOTICE}
+      </div>
+
+      <div className="bg-white rounded-2xl border border-[#e4e9f0] p-5 space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="font-bold text-[#071D36]">Transfer Processing Controls</h2>
+            <p className="text-xs text-[#52657A] mt-1">Pending mode affects new eligible simulated transfers only.</p>
+          </div>
+          {controls && <span className={`rounded-full px-3 py-1 text-xs font-bold ${controls.enabled ? 'bg-amber-50 text-amber-700' : 'bg-green-50 text-green-700'}`}>{controls.enabled ? 'PENDING MODE ON' : 'NORMAL PROCESSING'}</span>}
+        </div>
+        {controls && <>
+          <div className="grid gap-3 md:grid-cols-4">
+            <label className="flex items-center gap-2 text-sm font-semibold text-[#172536]"><input type="checkbox" checked={controls.enabled} onChange={e => setControls({ ...controls, enabled: e.target.checked })} /> Enable pending mode</label>
+            <label className="text-xs text-[#52657A]">Duration (days)<input type="number" min="1" max="365" value={controls.pending_duration_days} onChange={e => setControls({ ...controls, pending_duration_days: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]" /></label>
+            <label className="text-xs text-[#52657A]">Affected transfers<select value={controls.transfer_scope} onChange={e => setControls({ ...controls, transfer_scope: e.target.value })} className="mt-1 w-full rounded-lg border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]"><option value="all">All new transfers</option><option value="international">International only</option><option value="external">External only</option><option value="internal">Internal only</option></select></label>
+            <button onClick={saveControls} disabled={savingControls} className="self-end rounded-lg bg-[#071D36] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{savingControls ? 'Saving…' : 'Save controls'}</button>
+          </div>
+          <label className="block text-xs text-[#52657A]">Customer-facing reason<textarea value={controls.customer_reason} onChange={e => setControls({ ...controls, customer_reason: e.target.value })} rows={2} maxLength={500} className="mt-1 w-full rounded-lg border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]" /></label>
+        </>}
       </div>
 
       {/* Stats */}
@@ -273,6 +333,24 @@ export default function AdminTransfersPage() {
                   </div>
                 ))}
               </div>
+
+              {/* Admin note */}
+              {['pending', 'review_required'].includes(selected.status) && (
+                <div className="border-t border-[#f0f3f8] pt-5 space-y-3">
+                  <p className="text-xs font-semibold text-amber-700">Pending transfer review</p>
+                  <div className="grid gap-2 text-xs text-[#52657A] sm:grid-cols-3">
+                    <span>Reason: <strong className="text-[#071D36]">{selected.pending_reason || '—'}</strong></span>
+                    <span>Started: <strong className="text-[#071D36]">{formatDate(selected.pending_started_at)}</strong></span>
+                    <span>Review by: <strong className="text-[#071D36]">{formatDate(selected.pending_review_at)}</strong></span>
+                  </div>
+                  <textarea value={reviewReason} onChange={e => setReviewReason(e.target.value)} rows={2} placeholder="Reason for completing, rejecting or cancelling (required)" className="w-full rounded-xl border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]" />
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => reviewPending('completed')} disabled={!reviewReason.trim() || reviewing} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Complete</button>
+                    <button onClick={() => reviewPending('rejected')} disabled={!reviewReason.trim() || reviewing} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Reject and refund</button>
+                    <button onClick={() => reviewPending('cancelled')} disabled={!reviewReason.trim() || reviewing} className="rounded-lg border border-[#dce3ec] px-3 py-2 text-xs font-semibold text-[#52657A] disabled:opacity-40">Cancel and refund</button>
+                  </div>
+                </div>
+              )}
 
               {/* Admin note */}
               <div className="border-t border-[#f0f3f8] pt-5 space-y-2">

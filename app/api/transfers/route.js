@@ -153,6 +153,7 @@ export async function POST(request) {
 
       // Ensure receipt is created for the transfer
       await ensureReceiptForTransfer(supabase, result.transferId);
+      await sendTransferStatusNotification(supabase, result.transferId, result.duplicate);
 
       await sendCommittedTransferEmail(supabase, result.transferId, 'internal');
 
@@ -262,6 +263,7 @@ export async function POST(request) {
 
     // Ensure receipt is created for the transfer
     await ensureReceiptForTransfer(supabase, result.transferId);
+    await sendTransferStatusNotification(supabase, result.transferId, result.duplicate);
 
     await sendCommittedTransferEmail(supabase, result.transferId, 'international');
 
@@ -274,6 +276,27 @@ export async function POST(request) {
       return NextResponse.json({ error: err.message }, { status: 503 });
     }
     return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+
+async function sendTransferStatusNotification(supabase, transferId, duplicate = false) {
+  if (duplicate) return;
+  try {
+    const { data: transfer } = await supabase.from('sim_transfers')
+      .select('sender_user_id, reference, status, pending_reason, pending_review_at, debit_amount_minor, sender_currency')
+      .eq('id', transferId).maybeSingle();
+    if (!transfer) return;
+    const pending = transfer.status === 'pending';
+    const amount = `${(Number(transfer.debit_amount_minor || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${transfer.sender_currency}`;
+    const body = pending
+      ? `${transfer.reference}: ${amount} is pending. ${transfer.pending_reason || 'Your transfer is being reviewed.'}${transfer.pending_review_at ? ` Expected review date: ${new Date(transfer.pending_review_at).toLocaleDateString('en-GB')}.` : ''}`
+      : `${transfer.reference}: ${amount} is ${transfer.status.replaceAll('_', ' ')}.`;
+    await supabase.from('notifications').insert({
+      user_id: transfer.sender_user_id, category: 'transaction',
+      title: pending ? 'Transfer pending' : 'Transfer submitted', body,
+    });
+  } catch (error) {
+    console.error('[SORELO] Transfer notification failed:', error.message);
   }
 }
 

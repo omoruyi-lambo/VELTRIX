@@ -20,6 +20,17 @@ export async function PATCH(request, { params }) {
 
     const body = await request.json().catch(() => ({}));
     const allowed = ['pending','processing','compliance_review','sent_to_intermediary','received_by_destination','failed','rejected','cancelled','returned'];
+    if (['completed', 'rejected', 'cancelled'].includes(body.status)) {
+      if (!body.reason?.trim()) return NextResponse.json({ error: 'A reason is required for this pending transfer action' }, { status: 400 });
+      const { data, error } = await supabase.rpc('review_pending_sim_transfer', {
+        p_transfer_id: id,
+        p_actor_id: auth.user.id,
+        p_new_status: body.status,
+        p_reason: body.reason.trim(),
+      });
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ ok: true, status: data?.status || body.status, transfer: data, isSimulation: true });
+    }
     if (!allowed.includes(body.status)) return NextResponse.json({ error: 'Invalid simulation status' }, { status: 400 });
     if (!body.reason?.trim()) return NextResponse.json({ error: 'Status change reason required' }, { status: 400 });
 
