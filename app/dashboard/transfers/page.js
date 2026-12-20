@@ -7,6 +7,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import Link from 'next/link';
 import { INTERNATIONAL_DESTINATIONS, getRecipientRequirements, validateRecipientBankDetails } from '@/lib/internationalTransfers';
 import { SUPPORTED_CURRENCIES, CURRENCY_CONFIG, formatMinor } from '@/lib/currencies';
+import { getTransferStatusPresentation } from '@/lib/transferStatus';
 
 const CURRENCIES = SUPPORTED_CURRENCIES;
 const CURRENCY_SYMBOLS = Object.fromEntries(SUPPORTED_CURRENCIES.map(code => [code, CURRENCY_CONFIG[code].symbol]));
@@ -793,35 +794,53 @@ export default function TransfersPage() {
         </div>
       )}
 
-      {/* ── STEP: SUCCESS ── */}
+      {/* ── STEP: TRANSFER RESULT ── */}
       {step === 'success' && result && (
-        <div className="bg-white rounded-2xl border border-[#e4e9f0] p-7 space-y-6">
+        (() => {
+          const saved = result.transfer || {};
+          const status = saved.status || result.status || 'processing';
+          const presentation = getTransferStatusPresentation(status);
+          const tone = {
+            green: { circle: 'bg-green-50 border-green-200', icon: 'text-green-500', badge: 'bg-green-50 text-green-700 border-green-200' },
+            amber: { circle: 'bg-amber-50 border-amber-200', icon: 'text-amber-500', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+            blue: { circle: 'bg-blue-50 border-blue-200', icon: 'text-blue-500', badge: 'bg-blue-50 text-blue-700 border-blue-200' },
+            red: { circle: 'bg-red-50 border-red-200', icon: 'text-red-500', badge: 'bg-red-50 text-red-700 border-red-200' },
+            slate: { circle: 'bg-slate-50 border-slate-200', icon: 'text-slate-500', badge: 'bg-slate-50 text-slate-700 border-slate-200' },
+          }[presentation.tone];
+          const amountCurrency = saved.sender_currency || sender?.currency_code;
+          const destinationCurrency = saved.destination_currency || form.destinationCurrency;
+          const details = [
+            { label: 'Transaction reference', value: saved.reference || result.reference },
+            { label: 'Transfer amount', value: fmt(saved.debit_amount_minor ?? result.amountMinor, amountCurrency) },
+            { label: 'Processing fee', value: fmt(saved.fee_minor ?? result.fxData?.feeMinor, amountCurrency) },
+            { label: 'Total debited', value: fmt(saved.total_debit_minor ?? result.fxData?.totalDebitMinor, amountCurrency) },
+            { label: 'Recipient amount', value: fmt(saved.credit_amount_minor ?? result.fxData?.creditMinor, destinationCurrency) },
+            { label: 'Recipient', value: saved.recipient_name || result.recipientName },
+            ...(saved.recipient_bank_name ? [{ label: 'Recipient bank', value: saved.recipient_bank_name }] : []),
+            ...((saved.recipient_country || saved.recipient_bank_country) ? [{ label: 'Destination country', value: saved.recipient_bank_country || saved.recipient_country }] : []),
+            ...(saved.exchange_rate_minor ? [{ label: 'Exchange rate', value: Number(saved.exchange_rate_minor).toFixed(6) }] : []),
+            { label: 'Date & time', value: saved.initiated_at ? new Date(saved.initiated_at).toLocaleString('en-GB') : '—' },
+            { label: 'Status', value: status.replaceAll('_', ' ').toUpperCase() },
+          ];
+          return <div className="bg-white rounded-2xl border border-[#e4e9f0] p-7 space-y-6">
           <div className="text-center space-y-3">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-green-50 border-2 border-green-200 mx-auto">
-              <i className="fa-solid fa-circle-check text-green-500 text-3xl" />
+            <div className={`inline-flex items-center justify-center w-16 h-16 rounded-full border-2 mx-auto ${tone.circle}`}>
+              <i className={`fa-solid ${presentation.icon} ${tone.icon} text-3xl ${presentation.icon === 'fa-spinner' ? 'fa-spin' : ''}`} />
             </div>
             <div>
-              <p className="text-xl font-bold text-[#071D36]">Transfer submitted</p>
-              <p className="text-sm text-[#52657A] mt-1">
-                {fmt(result.amountMinor, sender?.currency_code)} sent to <strong className="text-[#071D36]">{result.recipientName}</strong>
-              </p>
-              {transferType !== 'internal' && <p className="mt-2 text-xs text-amber-700">This bank instruction is recorded as submitted. Settlement depends on a connected banking partner.</p>}
+              <p className="text-xl font-bold text-[#071D36]">{presentation.heading}</p>
+              <p className="text-sm text-[#52657A] mt-1">{presentation.message}</p>
+              <span className={`mt-3 inline-flex rounded-full border px-3 py-1 text-xs font-bold ${tone.badge}`}>{status.replaceAll('_', ' ').toUpperCase()}</span>
             </div>
           </div>
+
+          {['pending', 'review_required'].includes(status) && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><p>{saved.pending_reason || result.pendingReason || 'Your transfer is undergoing additional processing and verification.'}</p>{saved.pending_review_at && <p className="mt-2 text-xs font-semibold">Expected review date: {new Date(saved.pending_review_at).toLocaleDateString('en-GB')}</p>}<p className="mt-2 text-xs">You will receive an update when the transfer is reviewed.</p></div>}
+          {['rejected', 'failed', 'cancelled'].includes(status) && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><p>{saved.rejection_reason || saved.pending_action_reason || 'No additional reason was provided.'}</p><p className="mt-2 text-xs">Any applicable balance reversal is recorded in your account activity.</p></div>}
 
           {/* Receipt */}
           <div className="bg-[#F0F3F8] rounded-2xl p-5 space-y-2.5">
             <p className="text-xs font-semibold text-[#52657A] uppercase tracking-wider mb-3">Transaction Receipt</p>
-            {[
-              { label:'Reference',         value: result.reference },
-              { label:'Amount transferred',value: fmt(result.amountMinor, sender?.currency_code) },
-              { label:'Fee charged',       value: fmt(result.fxData?.feeMinor, sender?.currency_code) },
-              { label:'Total debited',     value: fmt(result.fxData?.totalDebitMinor, sender?.currency_code) },
-              { label:'Recipient received',value: fmt(result.fxData?.creditMinor, result.fxData ? form.destinationCurrency : sender?.currency_code) },
-              { label:'Recipient',         value: result.recipientName },
-              { label:'Date & time',       value: new Date().toLocaleString('en-GB', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) },
-              { label:'Status',            value: 'Submitted for processing' },
-            ].map(({ label, value }) => (
+            {details.map(({ label, value }) => (
               <div key={label} className="flex items-start justify-between gap-4">
                 <span className="text-xs text-[#52657A]">{label}</span>
                 <span className="text-xs font-semibold text-[#071D36] text-right break-all">{value}</span>
@@ -863,7 +882,8 @@ export default function TransfersPage() {
               Track Transfer <i className="fa-solid fa-location-dot text-xs" />
             </Link>
           </div>
-        </div>
+          </div>;
+        })()
       )}
     </div>
   );

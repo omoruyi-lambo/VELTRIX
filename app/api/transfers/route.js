@@ -32,6 +32,12 @@ async function ensureReceiptForTransfer(supabase, transferId) {
   }
 }
 
+async function getTransferSnapshot(supabase, transferId) {
+  const { data, error } = await supabase.from('sim_transfers').select('*').eq('id', transferId).maybeSingle();
+  if (error || !data) throw new Error('Transfer was committed but its saved status could not be retrieved.');
+  return data;
+}
+
 /** GET /api/transfers */
 export async function GET(request) {
   try {
@@ -157,7 +163,7 @@ export async function POST(request) {
 
       await sendCommittedTransferEmail(supabase, result.transferId, 'internal');
 
-      return NextResponse.json(result);
+      return NextResponse.json({ ...result, transfer: await getTransferSnapshot(supabase, result.transferId) });
     }
 
     // International
@@ -267,7 +273,7 @@ export async function POST(request) {
 
     await sendCommittedTransferEmail(supabase, result.transferId, 'international');
 
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, transfer: await getTransferSnapshot(supabase, result.transferId) });
   } catch (err) {
     if (err.message.toLowerCase().includes('insufficient')) {
       return NextResponse.json({ error: err.message }, { status: 422 });
@@ -293,7 +299,7 @@ async function sendTransferStatusNotification(supabase, transferId, duplicate = 
       : `${transfer.reference}: ${amount} is ${transfer.status.replaceAll('_', ' ')}.`;
     await supabase.from('notifications').insert({
       user_id: transfer.sender_user_id, category: 'transaction',
-      title: pending ? 'Transfer pending' : 'Transfer submitted', body,
+      title: pending ? 'Transfer pending' : (transfer.status === 'completed' ? 'Transfer completed' : 'Transfer submitted'), body,
     });
   } catch (error) {
     console.error('[SORELO] Transfer notification failed:', error.message);

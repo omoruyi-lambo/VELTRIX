@@ -34,7 +34,7 @@ export async function PATCH(request, { params }) {
     if (!allowed.includes(body.status)) return NextResponse.json({ error: 'Invalid simulation status' }, { status: 400 });
     if (!body.reason?.trim()) return NextResponse.json({ error: 'Status change reason required' }, { status: 400 });
 
-    const { data: transfer, error: fetchError } = await supabase.from('sim_transfers').select('status').eq('id', id).single();
+    const { data: transfer, error: fetchError } = await supabase.from('sim_transfers').select('status, sender_user_id, reference').eq('id', id).single();
     if (fetchError || !transfer) return NextResponse.json({ error: 'Transfer not found' }, { status: 404 });
     if (transfer.status === 'completed' || transfer.status === 'reversed') {
       return NextResponse.json({ error: 'Completed or reversed transfers require a reversal, not a direct status change' }, { status: 409 });
@@ -53,6 +53,25 @@ export async function PATCH(request, { params }) {
       changed_by: auth.user.id,
       change_reason: body.reason.trim(),
     });
+
+    const notificationCopy = {
+      processing: ['Transfer processing', 'Your transfer is currently being processed.'],
+      compliance_review: ['Transfer processing', 'Your transfer is undergoing review.'],
+      sent_to_intermediary: ['Transfer processing', 'Your transfer has been submitted for processing.'],
+      received_by_destination: ['Transfer processing', 'Your transfer is being processed by the destination network.'],
+      failed: ['Transfer failed', 'Your transfer could not be completed.'],
+      rejected: ['Transfer rejected', 'Your transfer request was reviewed but could not be approved.'],
+      cancelled: ['Transfer cancelled', 'Your transfer has been cancelled.'],
+      returned: ['Transfer returned', 'Your transfer was returned for further review.'],
+    }[body.status];
+    if (notificationCopy) {
+      await supabase.from('notifications').insert({
+        user_id: transfer.sender_user_id,
+        category: 'transaction',
+        title: notificationCopy[0],
+        body: `${transfer.reference}: ${notificationCopy[1]} ${body.reason.trim()}`,
+      });
+    }
 
     return NextResponse.json({ ok: true, previousStatus: transfer.status, status: body.status, isSimulation: true });
   } catch (err) {

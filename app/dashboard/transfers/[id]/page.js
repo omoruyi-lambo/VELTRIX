@@ -19,15 +19,32 @@ export default function TransferTrackingPage({ params }) {
   useEffect(() => { params.then(p => setId(p.id)); }, [params]);
   useEffect(() => {
     if (!id) return;
+    let active = true;
+    let channel;
     (async () => {
       const supabase = getSupabaseBrowserClient();
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData?.session?.access_token;
       const response = await fetch(`/api/transfers/${id}`, { headers: { Authorization: `Bearer ${token}` } });
       const result = await response.json();
+      if (!active) return;
       if (!response.ok) setError(result.error || 'Unable to load transfer');
-      else setData(result);
+      else {
+        setData(result);
+        channel = supabase.channel(`transfer-status-${id}`)
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sim_transfers', filter: `id=eq.${id}` }, payload => {
+            setData(previous => previous ? { ...previous, transfer: { ...previous.transfer, ...payload.new } } : previous);
+          }).subscribe();
+      }
     })();
+    const refresh = setInterval(async () => {
+      const supabase = getSupabaseBrowserClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const response = await fetch(`/api/transfers/${id}`, { headers: { Authorization: `Bearer ${sessionData?.session?.access_token || ''}` } });
+      const result = await response.json();
+      if (active && response.ok) setData(result);
+    }, 15000);
+    return () => { active = false; clearInterval(refresh); if (channel) supabase.removeChannel(channel); };
   }, [id]);
 
   if (error) return <div className="max-w-3xl rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">{error}</div>;
