@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 
 const STATUS_FILTERS = ['All','Pending','Review Required','Processing','Completed','Failed','Cancelled','Rejected','Reversed'];
@@ -58,6 +58,7 @@ export default function AdminTransfersPage() {
   const [reviewing, setReviewing] = useState(false);
   const [reviewReason, setReviewReason] = useState('');
   const [statusUpdating, setStatusUpdating] = useState(false);
+  const transferListRef = useRef(null);
 
   const getToken = useCallback(async () => {
     const supabase = getSupabaseBrowserClient();
@@ -179,7 +180,8 @@ export default function AdminTransfersPage() {
   };
 
   const filtered = transfers.filter(t => {
-    if (statusFilter !== 'All' && t.status.toLowerCase() !== statusFilter.toLowerCase()) return false;
+    if (statusFilter === 'Pending' && !['pending', 'review_required'].includes(t.status.toLowerCase())) return false;
+    if (statusFilter !== 'All' && statusFilter !== 'Pending' && t.status.toLowerCase() !== statusFilter.toLowerCase()) return false;
     if (typeFilter !== 'All' && t.transfer_type !== typeFilter.toLowerCase()) return false;
     if (countryFilter !== 'All' && (t.recipient_bank_country || t.recipient_country) !== countryFilter) return false;
     if (currencyFilter !== 'All' && t.destination_currency !== currencyFilter) return false;
@@ -195,7 +197,22 @@ export default function AdminTransfersPage() {
     volume: transfers.filter(t => t.status === 'completed').reduce((s, t) => s + (t.total_debit_minor || 0), 0),
     count:  transfers.filter(t => t.status === 'completed').length,
     failed: transfers.filter(t => t.status === 'failed').length,
-    pending:transfers.filter(t => t.status === 'pending').length,
+    pending:transfers.filter(t => ['pending', 'review_required'].includes(t.status)).length,
+  };
+
+  const openPendingInbox = () => {
+    setStatusFilter('Pending');
+    setTypeFilter('All');
+    setCountryFilter('All');
+    setCurrencyFilter('All');
+    setBankFilter('');
+    setSearch('');
+    const firstPending = transfers.find(transfer => ['pending', 'review_required'].includes(transfer.status));
+    if (firstPending) {
+      setSelected(firstPending);
+      setAdminNote(firstPending.admin_note || '');
+    }
+    requestAnimationFrame(() => transferListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
   return (
@@ -249,12 +266,12 @@ export default function AdminTransfersPage() {
         ))}
       </div>
 
-      <button type="button" onClick={() => setStatusFilter('Pending')} className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left hover:bg-amber-100">
+      <button type="button" onClick={openPendingInbox} className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left hover:bg-amber-100">
         <span><strong className="text-sm text-amber-900">Pending Transfers Inbox</strong><span className="ml-2 text-xs text-amber-700">Review transfers awaiting admin action</span></span>
         <span className="rounded-full bg-amber-600 px-2.5 py-1 text-xs font-bold text-white">{totals.pending}</span>
       </button>
 
-      <div className="flex gap-5 flex-1 min-h-0" style={{ maxHeight:'calc(100vh - 320px)' }}>
+      <div ref={transferListRef} id="admin-transfer-list" className="flex gap-5 flex-1 min-h-0" style={{ maxHeight:'calc(100vh - 320px)' }}>
         {/* List */}
         <div className="w-96 flex-shrink-0 bg-white rounded-2xl border border-[#e4e9f0] flex flex-col overflow-hidden">
           <div className="p-3 border-b border-[#f0f3f8] space-y-2">
