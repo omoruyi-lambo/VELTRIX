@@ -41,10 +41,22 @@ function statusBadge(status) {
   const map = {
     completed: 'bg-green-50 text-green-700 border-green-200',
     pending:   'bg-amber-50 text-amber-700 border-amber-200',
+    review_required: 'bg-amber-50 text-amber-700 border-amber-200',
+    compliance_review: 'bg-blue-50 text-blue-700 border-blue-200',
+    processing: 'bg-blue-50 text-blue-700 border-blue-200',
+    sent_to_intermediary: 'bg-blue-50 text-blue-700 border-blue-200',
+    received_by_destination: 'bg-blue-50 text-blue-700 border-blue-200',
     failed:    'bg-red-50 text-red-700 border-red-200',
     reversed:  'bg-purple-50 text-purple-700 border-purple-200',
   };
   return map[status] || 'bg-[#F0F3F8] text-[#52657A] border-[#e4e9f0]';
+}
+
+const PENDING_STATUSES = ['pending', 'review_required'];
+const PROCESSING_STATUSES = ['processing', 'compliance_review', 'sent_to_intermediary', 'received_by_destination'];
+
+function formatTransferStatus(status) {
+  return String(status || 'unknown').replaceAll('_', ' ');
 }
 
 export default function DashboardPage() {
@@ -73,7 +85,7 @@ export default function DashboardPage() {
       if (!session) { setLoading(false); return; }
       setUser(session.user);
 
-      const [profileResult, accountsResult, notificationsResult, transfersRes] = await Promise.all([
+      const [profileResult, accountsResult, notificationsResult, transfersRes, pendingTransfersRes] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', session.user.id).single(),
         supabase.from('financial_accounts')
           .select('id, account_number, account_reference, account_type, currency_code, status, display_name')
@@ -85,7 +97,10 @@ export default function DashboardPage() {
           .eq('read', false)
           .order('created_at', { ascending: false })
           .limit(5),
-        fetch('/api/transfers?limit=5', {
+        fetch('/api/transfers?limit=20', {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }),
+        fetch('/api/transfers?status=pending&limit=100', {
           headers: { Authorization: `Bearer ${session.access_token}` },
         }),
       ]);
@@ -96,6 +111,7 @@ export default function DashboardPage() {
       const loadIssues = [accountsResult.error, notificationsResult.error].filter(Boolean).map(item => item.message);
       if (profileResult.error && profileResult.error.code !== 'PGRST116') loadIssues.push(profileResult.error.message);
       if (!transfersRes.ok) loadIssues.push('Recent transaction activity could not be loaded.');
+      if (!pendingTransfersRes.ok) loadIssues.push('Pending transfer activity could not be loaded.');
       if (loadIssues.length) setDataError(loadIssues.join(' '));
 
       setProfile(prof || {});
@@ -103,7 +119,9 @@ export default function DashboardPage() {
       setNotifications(notifs || []);
 
       const txData = await transfersRes.json().catch(() => ({ transfers: [] }));
-      setTransfers(txData.transfers || []);
+      const pendingData = await pendingTransfersRes.json().catch(() => ({ transfers: [] }));
+      const transferMap = new Map([...(txData.transfers || []), ...(pendingData.transfers || [])].map(transfer => [transfer.id, transfer]));
+      setTransfers([...transferMap.values()].sort((a, b) => new Date(b.initiated_at || 0) - new Date(a.initiated_at || 0)));
 
       // Load account balances separately by currency
       const balPromises = (accts || []).map(async (acc) => {
@@ -161,6 +179,9 @@ export default function DashboardPage() {
     return totals;
   }, {});
   const convertedTotalMinor = Object.values(convertedBalances).reduce((total, item) => total + Number(item.minor || 0), 0);
+  const pendingTransfers = transfers.filter(transfer => PENDING_STATUSES.includes(transfer.status));
+  const processingTransfers = transfers.filter(transfer => PROCESSING_STATUSES.includes(transfer.status));
+  const completedTransfers = transfers.filter(transfer => transfer.status === 'completed');
 
   if (loading) {
     return (
@@ -300,6 +321,52 @@ export default function DashboardPage() {
         )}
       </div>
 
+      <section aria-label="Transfer status overview">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-sm font-semibold text-[#52657A] uppercase tracking-wider">Transfer status</h2>
+          <Link href="/dashboard/transactions" className="text-xs font-semibold text-[#2687B4] hover:text-[#1a6a9a]">View complete history</Link>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {[
+            { label: 'Pending review', count: pendingTransfers.length, icon: 'fa-clock', tone: 'amber', href: '/dashboard/transactions?status=pending' },
+            { label: 'Processing', count: processingTransfers.length, icon: 'fa-spinner', tone: 'blue', href: '/dashboard/transactions?status=processing' },
+            { label: 'Completed', count: completedTransfers.length, icon: 'fa-circle-check', tone: 'green', href: '/dashboard/transactions?status=completed' },
+          ].map(item => (
+            <Link key={item.label} href={item.href} className="bg-white rounded-2xl border border-[#e4e9f0] p-4 flex items-center gap-3 hover:shadow-md hover:border-[#DCECF7] transition-all">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${item.tone === 'amber' ? 'bg-amber-50 text-amber-600' : item.tone === 'blue' ? 'bg-blue-50 text-blue-600' : 'bg-green-50 text-green-600'}`}>
+                <i className={`fa-solid ${item.icon} text-sm`} />
+              </div>
+              <div><p className="text-xl font-bold text-[#071D36]">{item.count}</p><p className="text-xs font-medium text-[#52657A]">{item.label}</p></div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {pendingTransfers.length > 0 && (
+        <section className="bg-amber-50 rounded-2xl border border-amber-200 overflow-hidden" aria-label="Pending transfers">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-amber-200">
+            <div><h2 className="font-semibold text-amber-950 text-sm">Transfers needing attention</h2><p className="mt-1 text-xs text-amber-800">These transfers are still pending review.</p></div>
+            <Link href="/dashboard/transactions?status=pending" className="text-xs font-semibold text-amber-800 hover:text-amber-950">View all</Link>
+          </div>
+          <ul className="divide-y divide-amber-200">
+            {pendingTransfers.slice(0, 5).map(transfer => {
+              const isSender = transfer.sender_user_id === user?.id;
+              const amount = isSender ? transfer.total_debit_minor : transfer.credit_amount_minor;
+              const currency = isSender ? transfer.sender_currency : transfer.destination_currency;
+              return (
+                <li key={transfer.id}>
+                  <Link href={`/dashboard/transfers/${transfer.id}`} className="px-5 py-3 flex items-center gap-3 hover:bg-amber-100/60 transition-colors">
+                    <i className="fa-solid fa-clock text-amber-700 text-sm" />
+                    <div className="flex-1 min-w-0"><p className="text-sm font-medium text-amber-950 truncate">{transfer.recipient_name || 'Transfer'}</p><p className="text-xs text-amber-800">{transfer.reference} · {transfer.pending_reason || 'Awaiting review'}</p></div>
+                    <div className="text-right"><p className="text-sm font-bold text-amber-950">{formatMinor(amount, currency)}</p><span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${statusBadge(transfer.status)}`}>{formatTransferStatus(transfer.status)}</span></div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {/* ── Recent activity ── */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
 
@@ -328,7 +395,8 @@ export default function DashboardPage() {
                 const amount   = isAdjustment ? t.adjustment_amount_minor : (isSender ? t.total_debit_minor : t.credit_amount_minor);
                 const currency = isSender ? t.sender_currency  : t.destination_currency;
                 return (
-                  <li key={t.id} className="px-5 py-3.5 flex items-center gap-3">
+                  <li key={t.id}>
+                    <Link href={`/dashboard/transfers/${t.id}`} className="px-5 py-3.5 flex items-center gap-3 hover:bg-[#F8FAFC] transition-colors">
                     <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
                       isAdjustment ? (isCredit ? 'bg-green-50' : 'bg-red-50') : isSender ? 'bg-red-50' : 'bg-green-50'
                     }`}>
@@ -343,9 +411,10 @@ export default function DashboardPage() {
                         {isAdjustment ? (isCredit ? '+' : '-') : isSender ? '-' : '+'}{formatMinor(amount, currency)}
                       </p>
                       <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${statusBadge(t.status)}`}>
-                        {t.status}
+                        {formatTransferStatus(t.status)}
                       </span>
                     </div>
+                    </Link>
                   </li>
                 );
               })}

@@ -57,6 +57,7 @@ export default function AdminTransfersPage() {
   const [savingControls, setSavingControls] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [reviewReason, setReviewReason] = useState('');
+  const [statusUpdating, setStatusUpdating] = useState(false);
 
   const getToken = useCallback(async () => {
     const supabase = getSupabaseBrowserClient();
@@ -84,7 +85,8 @@ export default function AdminTransfersPage() {
     const initialLoad = setTimeout(() => loadTransfers(), 0);
     getToken().then(setToken);
     const controlsLoad = setTimeout(() => loadControls(), 0);
-    return () => { clearTimeout(initialLoad); clearTimeout(controlsLoad); };
+    const refresh = setInterval(() => loadTransfers(), 15000);
+    return () => { clearTimeout(initialLoad); clearTimeout(controlsLoad); clearInterval(refresh); };
   }, [loadTransfers, getToken, loadControls]);
 
   const saveControls = async () => {
@@ -106,14 +108,32 @@ export default function AdminTransfersPage() {
     if (!selected || !reviewReason.trim()) return;
     setReviewing(true);
     try {
+      const currentToken = await getToken();
       const response = await fetch(`/api/admin/transfers/${selected.id}/status`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${currentToken}` },
         body: JSON.stringify({ status, reason: reviewReason.trim() }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to update pending transfer');
       setReviewReason(''); setSelected(null); await loadTransfers();
     } catch (error) { alert(error.message); } finally { setReviewing(false); }
+  };
+
+  const updateTransferStatus = async (status) => {
+    if (!selected || !reviewReason.trim()) return;
+    setStatusUpdating(true);
+    try {
+      const currentToken = await getToken();
+      const response = await fetch(`/api/admin/transfers/${selected.id}/status`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${currentToken}` },
+        body: JSON.stringify({ status, reason: reviewReason.trim() }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to update transfer status');
+      setSelected(result.transfer || { ...selected, status });
+      setReviewReason('');
+      await loadTransfers();
+    } catch (error) { alert(error.message); } finally { setStatusUpdating(false); }
   };
 
   const handleReverse = async () => {
@@ -228,6 +248,11 @@ export default function AdminTransfersPage() {
           </div>
         ))}
       </div>
+
+      <button type="button" onClick={() => setStatusFilter('Pending')} className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left hover:bg-amber-100">
+        <span><strong className="text-sm text-amber-900">Pending Transfers Inbox</strong><span className="ml-2 text-xs text-amber-700">Review transfers awaiting admin action</span></span>
+        <span className="rounded-full bg-amber-600 px-2.5 py-1 text-xs font-bold text-white">{totals.pending}</span>
+      </button>
 
       <div className="flex gap-5 flex-1 min-h-0" style={{ maxHeight:'calc(100vh - 320px)' }}>
         {/* List */}
@@ -349,6 +374,17 @@ export default function AdminTransfersPage() {
                     <button onClick={() => reviewPending('completed')} disabled={!reviewReason.trim() || reviewing} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Complete</button>
                     <button onClick={() => reviewPending('rejected')} disabled={!reviewReason.trim() || reviewing} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Reject and refund</button>
                     <button onClick={() => reviewPending('cancelled')} disabled={!reviewReason.trim() || reviewing} className="rounded-lg border border-[#dce3ec] px-3 py-2 text-xs font-semibold text-[#52657A] disabled:opacity-40">Cancel and refund</button>
+                  </div>
+                </div>
+              )}
+
+              {!['completed', 'reversed', 'rejected', 'cancelled'].includes(selected.status) && (
+                <div className="border-t border-[#f0f3f8] pt-5 space-y-3">
+                  <p className="text-xs font-semibold text-[#263B50]">Manual status controls</p>
+                  <textarea value={reviewReason} onChange={e => setReviewReason(e.target.value)} rows={2} placeholder="Required reason for this status change" className="w-full rounded-xl border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]" />
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => updateTransferStatus('processing')} disabled={!reviewReason.trim() || statusUpdating || selected.status === 'processing'} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Set Processing</button>
+                    <button onClick={() => updateTransferStatus('failed')} disabled={!reviewReason.trim() || statusUpdating} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Mark Failed</button>
                   </div>
                 </div>
               )}

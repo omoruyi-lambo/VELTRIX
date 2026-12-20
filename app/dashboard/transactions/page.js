@@ -6,7 +6,7 @@ import EmptyState from '@/components/dashboard/EmptyState';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import Link from 'next/link';
 
-const FILTERS = ['All','Posted','Completed','Pending','Failed','Reversed'];
+const FILTERS = ['All','Posted','Completed','Pending','Processing','Failed','Reversed'];
 const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$', JPY:'¥', INR:'₹', BRL:'R$' };
 
 function fmt(minor, currency) {
@@ -176,7 +176,11 @@ function TransferDetail({ txn, userId, onClose }) {
 export default function TransactionsPage() {
   const [transfers,    setTransfers]    = useState([]);
   const [loading,      setLoading]      = useState(true);
-  const [activeFilter, setActiveFilter] = useState('All');
+  const [activeFilter, setActiveFilter] = useState(() => {
+    if (typeof window === 'undefined') return 'All';
+    const requestedStatus = new URLSearchParams(window.location.search).get('status');
+    return FILTERS.find(filter => filter.toLowerCase() === requestedStatus?.toLowerCase()) || 'All';
+  });
   const [search,       setSearch]       = useState('');
   const [selected,     setSelected]     = useState(null);
   const [userId,       setUserId]       = useState(null);
