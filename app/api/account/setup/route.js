@@ -4,7 +4,7 @@ import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 /**
  * POST /api/account/setup
  * Idempotent — safe to call on every dashboard load.
- * Creates a GBP financial account + initial balance for verified users who have none.
+ * Creates a GBP financial account with a zero opening balance for verified users who have none.
  *
  * Uses the provision_account_for_user() PostgreSQL function (atomic, sequence-based).
  * Falls back to direct INSERT if the function does not exist yet.
@@ -39,7 +39,8 @@ export async function POST(request) {
           financial_account_id: existing.id,
           user_id:              user.id,
           currency_code:        existing.currency_code,
-          balance_minor:        1000000,
+          // New accounts must never receive funds during provisioning.
+          balance_minor:        0,
           is_simulation:        true,
         }).then(() => {});
       }
@@ -142,7 +143,8 @@ export async function POST(request) {
       financial_account_id: account.id,
       user_id:              user.id,
       currency_code:        'GBP',
-      balance_minor:        1000000,
+      // New accounts must never receive funds during provisioning.
+      balance_minor:        0,
       is_simulation:        true,
     }).then(() => {});
 

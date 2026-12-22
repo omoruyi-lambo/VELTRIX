@@ -6,7 +6,7 @@
 -- When a customer registers and verifies their email, this trigger
 -- automatically creates:
 --   1. A GBP financial account with a generated account number
---   2. An initial simulated balance of £10,000.00 (for demonstration)
+--   2. An initial simulated balance of £0.00
 --
 -- The institution_id is set to NULL until an institution is configured.
 -- =============================================================================
