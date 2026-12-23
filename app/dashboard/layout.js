@@ -20,9 +20,14 @@ export default function DashboardLayout({ children }) {
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
 
+    const handleProfileUpdate = (event) => {
+      if (event.detail) setProfile((current) => ({ ...(current || {}), ...event.detail }));
+    };
+    window.addEventListener('sorelo:profile-updated', handleProfileUpdate);
+
     if (!supabase) {
       // Credentials not configured — still show dashboard shell in dev
-      return;
+      return () => window.removeEventListener('sorelo:profile-updated', handleProfileUpdate);
     }
 
     async function init() {
@@ -75,7 +80,10 @@ export default function DashboardLayout({ children }) {
       }
     });
 
-    return () => listener?.subscription?.unsubscribe();
+    return () => {
+      listener?.subscription?.unsubscribe();
+      window.removeEventListener('sorelo:profile-updated', handleProfileUpdate);
+    };
   }, [router]);
 
   if (loading) {

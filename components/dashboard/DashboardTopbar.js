@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
+import Avatar from '@/components/dashboard/Avatar';
 
 export default function DashboardTopbar({ user, profile, unreadCount = 0, onMenuOpen }) {
   const router = useRouter();
@@ -15,10 +16,6 @@ export default function DashboardTopbar({ user, profile, unreadCount = 0, onMenu
   const displayName = profile?.first_name
     ? `${profile.first_name} ${profile.last_name || ''}`.trim()
     : user?.email?.split('@')[0] || 'Customer';
-
-  const initials = profile?.first_name
-    ? `${profile.first_name[0]}${profile.last_name?.[0] || ''}`.toUpperCase()
-    : (user?.email?.[0] || 'V').toUpperCase();
 
   useEffect(() => {
     function handleClick(e) {
@@ -100,9 +97,7 @@ export default function DashboardTopbar({ user, profile, unreadCount = 0, onMenu
           onClick={() => setProfileOpen(!profileOpen)}
           className="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl hover:bg-[#F0F3F8] transition-colors"
         >
-          <div className="w-8 h-8 rounded-full bg-[#071D36] flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-            {initials}
-          </div>
+          <Avatar profile={profile} user={user} size="xs" alt={`${displayName} profile picture`} />
           <span className="hidden sm:block text-sm font-medium text-[#071D36] max-w-[120px] truncate">
             {displayName}
           </span>

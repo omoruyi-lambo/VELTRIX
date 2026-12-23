@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import { useRouter } from 'next/navigation';
+import Avatar from '@/components/dashboard/Avatar';
 
 const NAV = [
   {
@@ -74,10 +75,6 @@ export default function DashboardSidebar({ user, profile, onClose }) {
     ? `${profile.first_name} ${profile.last_name || ''}`.trim()
     : user?.email?.split('@')[0] || 'Customer';
 
-  const initials = profile?.first_name
-    ? `${profile.first_name[0]}${profile.last_name?.[0] || ''}`.toUpperCase()
-    : (user?.email?.[0] || 'V').toUpperCase();
-
   return (
     <div className="flex flex-col h-full bg-[#14283D] w-64 flex-shrink-0">
 
@@ -122,9 +119,7 @@ export default function DashboardSidebar({ user, profile, onClose }) {
           onClick={onClose}
           className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/8 transition-colors group"
         >
-          <div className="w-8 h-8 rounded-full bg-[#2687B4] flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-            {initials}
-          </div>
+          <Avatar profile={profile} user={user} size="xs" className="bg-[#2687B4]" alt={`${displayName} profile picture`} />
           <div className="flex-1 min-w-0">
             <p className="text-white text-sm font-medium truncate">{displayName}</p>
             <p className="text-white/40 text-xs truncate">{user?.email || ''}</p>

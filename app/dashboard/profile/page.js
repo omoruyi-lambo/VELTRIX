@@ -2,20 +2,24 @@
 
 import { useEffect, useState } from 'react';
 import PageHeader from '@/components/dashboard/PageHeader';
+import ProfileAvatarManager, { createAvatarBlob } from '@/components/dashboard/ProfileAvatarManager';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import { COUNTRIES } from '@/lib/auth/countries';
 
 export default function ProfilePage() {
   const [user, setUser] = useState(null);
   const [form, setForm] = useState({ first_name: '', last_name: '', phone: '', country_code: '' });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(getSupabaseBrowserClient()));
   const [saving, setSaving] = useState(false);
   const [notification, setNotification] = useState(null);
   const [dirty, setDirty] = useState(false);
+  const [avatarDraft, setAvatarDraft] = useState(null);
+  const [avatarResetToken, setAvatarResetToken] = useState(0);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) { setLoading(false); return; }
+    if (!supabase) return;
 
     async function load() {
       const { data: { session } } = await supabase.auth.getSession();
@@ -23,7 +27,7 @@ export default function ProfilePage() {
       setUser(session.user);
       const { data } = await supabase
         .from('profiles')
-        .select('first_name, last_name, phone, country_code, created_at')
+        .select('first_name, last_name, phone, country_code, avatar_url, created_at')
         .eq('id', session.user.id)
         .single();
       if (data) {
@@ -32,6 +36,7 @@ export default function ProfilePage() {
           last_name:    data.last_name   || '',
           phone:        data.phone       || '',
           country_code: data.country_code || '',
+          avatar_url:   data.avatar_url || null,
         });
       }
       setLoading(false);
@@ -57,31 +62,73 @@ export default function ProfilePage() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) { setSaving(false); return; }
 
-    const { error } = await supabase
-      .from('profiles')
-      .update({
-        first_name:   form.first_name.trim(),
-        last_name:    form.last_name.trim(),
-        phone:        form.phone.trim(),
-        country_code: form.country_code,
-      })
-      .eq('id', session.user.id);
+    let avatarPath = form.avatar_url || null;
+    let uploadedPath = null;
+    try {
+      if (avatarDraft?.remove) {
+        avatarPath = null;
+      } else if (avatarDraft?.file) {
+        setUploading(true);
+        const blob = await createAvatarBlob(avatarDraft.file, avatarDraft.crop);
+        const id = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        uploadedPath = `${session.user.id}/avatar-${id}.webp`;
+        const { error: uploadError } = await supabase.storage.from('profile-avatars').upload(uploadedPath, blob, {
+          contentType: 'image/webp',
+          cacheControl: '3600',
+          upsert: false,
+        });
+        if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
+        avatarPath = uploadedPath;
+      }
 
-    setSaving(false);
-    if (error) {
-      setNotification({ type: 'error', message: error.message });
-    } else {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          first_name:   form.first_name.trim(),
+          last_name:    form.last_name.trim(),
+          phone:        form.phone.trim(),
+          country_code: form.country_code,
+          avatar_url:   avatarPath,
+        })
+        .eq('id', session.user.id);
+      if (error) {
+        if (uploadedPath) await supabase.storage.from('profile-avatars').remove([uploadedPath]);
+        throw new Error(error.message);
+      }
+
+      if (avatarDraft?.remove && form.avatar_url) {
+        const { error: deleteError } = await supabase.storage.from('profile-avatars').remove([form.avatar_url]);
+        if (deleteError) {
+          const { error: restoreError } = await supabase.from('profiles').update({ avatar_url: form.avatar_url }).eq('id', session.user.id);
+          if (restoreError) throw new Error(`Picture removal failed and could not restore the profile reference: ${restoreError.message}`);
+          throw new Error(`Could not remove your current picture: ${deleteError.message}`);
+        }
+      }
+
+      // Replacements leave the old object only if cleanup fails; the profile
+      // already points at the new object, so the customer is never broken.
+      if (uploadedPath && form.avatar_url && form.avatar_url !== uploadedPath) {
+        const { error: oldDeleteError } = await supabase.storage.from('profile-avatars').remove([form.avatar_url]);
+        if (oldDeleteError) console.warn('[SORELO] Previous avatar cleanup failed:', oldDeleteError.message);
+      }
+
+      setForm((current) => ({ ...current, avatar_url: avatarPath }));
+      setAvatarDraft(null);
+      setAvatarResetToken((token) => token + 1);
+      window.dispatchEvent(new CustomEvent('sorelo:profile-updated', {
+        detail: { ...form, avatar_url: avatarPath },
+      }));
       setNotification({ type: 'success', message: 'Profile updated successfully.' });
       setDirty(false);
+    } catch (error) {
+      setNotification({ type: 'error', message: error.message || 'Could not update your profile.' });
+    } finally {
+      setUploading(false);
+      setSaving(false);
     }
   };
 
   const countryName = COUNTRIES.find((c) => c.code === form.country_code)?.name || '—';
-  const initials = `${form.first_name?.[0] || ''}${form.last_name?.[0] || ''}`.toUpperCase() || '?';
-  const memberSince = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-    : '—';
-
   if (loading) {
     return (
       <div className="max-w-2xl animate-pulse space-y-6">
@@ -100,19 +147,15 @@ export default function ProfilePage() {
         breadcrumb={[{ label: 'My Profile' }]}
       />
 
-      {/* Avatar + summary */}
-      <div className="bg-white rounded-2xl border border-[#e4e9f0] p-6 flex items-center gap-5">
-        <div className="w-16 h-16 rounded-2xl bg-[#071D36] flex items-center justify-center text-white text-xl font-bold flex-shrink-0">
-          {initials}
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-lg font-bold text-[#071D36] truncate">
-            {form.first_name || form.last_name ? `${form.first_name} ${form.last_name}`.trim() : 'Your Name'}
-          </p>
-          <p className="text-sm text-[#52657A] truncate">{user?.email}</p>
-          <p className="text-xs text-[#a0aab4] mt-1">Member since {memberSince}</p>
-        </div>
-      </div>
+      <ProfileAvatarManager
+        key={avatarResetToken}
+        user={user}
+        profile={form}
+        onDraftChange={(draft) => {
+          setAvatarDraft(draft);
+          if (draft) setDirty(true);
+        }}
+      />
 
       {/* Notification */}
       {notification && (
@@ -203,7 +246,7 @@ export default function ProfilePage() {
             disabled={saving || !dirty}
             className="flex items-center gap-2 bg-[#071D36] hover:bg-[#102B48] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm px-6 py-2.5 rounded-xl transition-colors"
           >
-            {saving ? <><i className="fa-solid fa-spinner fa-spin" /> Saving…</> : <><i className="fa-solid fa-floppy-disk" /> Save Changes</>}
+            {saving ? <><i className="fa-solid fa-spinner fa-spin" /> {uploading ? 'Uploading…' : 'Saving…'}</> : <><i className="fa-solid fa-floppy-disk" /> Save Changes</>}
           </button>
         </div>
       </form>
