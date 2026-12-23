@@ -41,7 +41,7 @@ export async function POST(request) {
         for (const slug of slugOptions) {
           const { data: newInst, error: instErr } = await supabase
             .from('institutions')
-            .insert({ name: 'SORELO', slug, country_code: 'GB', operating_currency: 'GBP', status: 'active' })
+            .insert({ name: 'SORELO', slug, country_code: 'IE', operating_currency: 'EUR', status: 'active' })
             .select('id').single();
           if (!instErr && newInst) {
             institutionId = newInst.id;
@@ -153,7 +153,7 @@ export async function POST(request) {
     const { data: maxRow } = await supabase
       .from('financial_accounts')
       .select('account_number')
-      .like('account_number', 'VLX-GBP-%')
+      .like('account_number', 'VLX-EUR-%')
       .order('account_number', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -173,7 +173,7 @@ export async function POST(request) {
     for (const u of usersWithoutAccounts) {
       try {
         const holderName    = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email?.split('@')[0] || 'Customer';
-        const accountNumber = `VLX-GBP-${String(nextSeq).padStart(8, '0')}`;
+        const accountNumber = `VLX-EUR-${String(nextSeq).padStart(8, '0')}`;
         nextSeq++;
 
         const { data: acc, error: accErr } = await supabase
@@ -181,12 +181,12 @@ export async function POST(request) {
           .insert({
             user_id:           u.id,
             institution_id:    institutionId,
-            account_reference: `REF-${u.id.slice(0, 8).toUpperCase()}-GBP`,
+            account_reference: `REF-${u.id.slice(0, 8).toUpperCase()}-EUR`,
             account_number:    accountNumber,
             account_type:      'current',
-            currency_code:     'GBP',
+            currency_code:     'EUR',
             status:            'active',
-            display_name:      'GBP Current Account',
+            display_name:      'EUR Current Account',
             account_holder:    holderName,
             kyc_status:        'pending',
           })
@@ -212,7 +212,7 @@ export async function POST(request) {
           .insert({
             financial_account_id: acc.id,
             user_id:              u.id,
-            currency_code:        'GBP',
+            currency_code:        'EUR',
             // Provisioning creates the account only; it does not invent funds.
             balance_minor:        0,
             is_simulation:        true,

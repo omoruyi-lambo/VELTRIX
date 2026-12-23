@@ -4,7 +4,7 @@ import { getSupabaseServiceClient } from '@/lib/supabase/serviceClient';
 /**
  * POST /api/account/setup
  * Idempotent — safe to call on every dashboard load.
- * Creates a GBP financial account with a zero opening balance for verified users who have none.
+ * Creates a EUR financial account with a zero opening balance for verified users who have none.
  *
  * Uses the provision_account_for_user() PostgreSQL function (atomic, sequence-based).
  * Falls back to direct INSERT if the function does not exist yet.
@@ -69,7 +69,7 @@ export async function POST(request) {
     const { data: maxRow } = await supabase
       .from('financial_accounts')
       .select('account_number')
-      .like('account_number', 'VLX-GBP-%')
+      .like('account_number', 'VLX-EUR-%')
       .order('account_number', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -80,7 +80,7 @@ export async function POST(request) {
       const n     = parseInt(parts[parts.length - 1], 10);
       if (!isNaN(n)) nextSeq = n + 1;
     }
-    const accountNumber = `VLX-GBP-${String(nextSeq).padStart(8, '0')}`;
+    const accountNumber = `VLX-EUR-${String(nextSeq).padStart(8, '0')}`;
     const holderName    = `${user.user_metadata?.first_name || ''} ${user.user_metadata?.last_name || ''}`.trim() || user.email.split('@')[0];
 
     // Get or create institution — check for any existing institution first
@@ -99,7 +99,7 @@ export async function POST(request) {
       } else {
         const { data: newInst } = await supabase
           .from('institutions')
-          .insert({ name: 'SORELO', slug: 'sorelo', country_code: 'GB', operating_currency: 'GBP', status: 'active' })
+        .insert({ name: 'SORELO', slug: 'sorelo', country_code: 'IE', operating_currency: 'EUR', status: 'active' })
           .select('id')
           .single();
         institutionId = newInst?.id || null;
@@ -113,12 +113,12 @@ export async function POST(request) {
       .insert({
         user_id:           user.id,
         institution_id:    institutionId,
-        account_reference: `REF-${user.id.slice(0, 8).toUpperCase()}-GBP`,
+        account_reference: `REF-${user.id.slice(0, 8).toUpperCase()}-EUR`,
         account_number:    accountNumber,
         account_type:      'current',
-        currency_code:     'GBP',
+        currency_code:     'EUR',
         status:            'active',
-        display_name:      'GBP Current Account',
+        display_name:      'EUR Current Account',
         account_holder:    holderName,
         kyc_status:        'pending',
       })
@@ -142,7 +142,7 @@ export async function POST(request) {
     await supabase.from('sim_balances').insert({
       financial_account_id: account.id,
       user_id:              user.id,
-      currency_code:        'GBP',
+      currency_code:        'EUR',
       // New accounts must never receive funds during provisioning.
       balance_minor:        0,
       is_simulation:        true,

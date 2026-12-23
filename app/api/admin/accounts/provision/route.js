@@ -100,7 +100,7 @@ export async function POST(request) {
     const { data: maxRow } = await supabase
       .from('financial_accounts')
       .select('account_number')
-      .like('account_number', 'VLX-GBP-%')
+      .like('account_number', 'VLX-EUR-%')
       .order('account_number', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -111,7 +111,7 @@ export async function POST(request) {
       const n = parseInt(parts[parts.length - 1], 10);
       if (!isNaN(n)) nextSeq = n + 1;
     }
-    accountNumber = `VLX-GBP-${String(nextSeq).padStart(8, '0')}`;
+    accountNumber = `VLX-EUR-${String(nextSeq).padStart(8, '0')}`;
 
     const holderName = `${targetMeta.first_name || ''} ${targetMeta.last_name || ''}`.trim() ||
                        targetEmail?.split('@')[0] || 'Account Holder';
@@ -130,7 +130,7 @@ export async function POST(request) {
       } else {
         const { data: newInst } = await supabase
           .from('institutions')
-          .insert({ name:'SORELO', slug:'sorelo', country_code:'GB', operating_currency:'GBP', status:'active' })
+          .insert({ name:'SORELO', slug:'sorelo', country_code:'IE', operating_currency:'EUR', status:'active' })
           .select('id').single();
         institutionId = newInst?.id || null;
       }
@@ -141,12 +141,12 @@ export async function POST(request) {
       .insert({
         user_id:           targetUserId,
         institution_id:    institutionId,
-        account_reference: `REF-${targetUserId.slice(0, 8).toUpperCase()}-GBP`,
+        account_reference: `REF-${targetUserId.slice(0, 8).toUpperCase()}-EUR`,
         account_number:    accountNumber,
         account_type:      'current',
-        currency_code:     'GBP',
+        currency_code:     'EUR',
         status:            'active',
-        display_name:      'GBP Current Account',
+        display_name:      'EUR Current Account',
         account_holder:    holderName,
         kyc_status:        'pending',
       })
@@ -170,7 +170,7 @@ export async function POST(request) {
     await supabase.from('sim_balances').insert({
       financial_account_id: account.id,
       user_id:              targetUserId,
-      currency_code:        'GBP',
+      currency_code:        'EUR',
       // Provisioning must never invent customer funds.
       balance_minor:        0,
       is_simulation:        true,

@@ -6,7 +6,7 @@ import PageHeader from '@/components/dashboard/PageHeader';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import Link from 'next/link';
 import { INTERNATIONAL_DESTINATIONS, getRecipientRequirements, validateRecipientBankDetails } from '@/lib/internationalTransfers';
-import { SUPPORTED_CURRENCIES, CURRENCY_CONFIG, formatMinor } from '@/lib/currencies';
+import { DEFAULT_CURRENCY, SUPPORTED_CURRENCIES, CURRENCY_CONFIG, formatMinor, sortAccountsByCurrency } from '@/lib/currencies';
 import { getTransferStatusPresentation } from '@/lib/transferStatus';
 
 const CURRENCIES = SUPPORTED_CURRENCIES;
@@ -44,7 +44,7 @@ export default function TransfersPage() {
   const [form, setForm] = useState({
     senderAccountId:        '',
     amountDisplay:          '',
-    destinationCurrency:    'GBP',
+    destinationCurrency:    DEFAULT_CURRENCY,
     description:            '',
     transferReference:      '',
     beneficiaryId:          '',
@@ -65,7 +65,7 @@ export default function TransfersPage() {
 
   const [newBenef, setNewBenef] = useState({
     nickname:'', recipientName:'', bankName:'', accountNumber:'',
-    iban:'', bic:'', currencyCode:'GBP', countryCode:'',
+    iban:'', bic:'', currencyCode:DEFAULT_CURRENCY, countryCode:'',
   });
 
   const [bankLookup, setBankLookup] = useState(null);
@@ -107,7 +107,8 @@ export default function TransfersPage() {
           .order('created_at', { ascending: false }),
       ]);
 
-      setAccounts(accts || []);
+      const orderedAccounts = sortAccountsByCurrency(accts || []);
+      setAccounts(orderedAccounts);
       setBeneficiaries(benefs || []);
 
       // Load balances
@@ -119,8 +120,8 @@ export default function TransfersPage() {
       }));
       setBalances(balMap);
 
-      if (accts?.length) {
-        setForm(f => ({ ...f, senderAccountId: accts[0].id, destinationCurrency: accts[0].currency_code }));
+      if (orderedAccounts.length) {
+        setForm(f => ({ ...f, senderAccountId: orderedAccounts[0].id, destinationCurrency: orderedAccounts[0].currency_code }));
       }
       setLoading(false);
     }
@@ -422,7 +423,7 @@ export default function TransfersPage() {
       const tok = await getToken();
       const r   = await fetch('/api/transfers/beneficiaries', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${tok}` }, body: JSON.stringify({ nickname: newBenef.nickname, recipientName: newBenef.recipientName, recipientType:'external', bankName: form.recipientBankName || newBenef.bankName || undefined, accountNumber: form.recipientAccountNumber || newBenef.accountNumber || undefined, iban: form.recipientIban || newBenef.iban || undefined, bic: form.recipientBic || newBenef.bic || undefined, currencyCode: form.destinationCurrency || newBenef.currencyCode, countryCode: form.recipientCountryCode || newBenef.countryCode || undefined, bankDirectoryId: selectedBank?.id, bankCode: selectedBank?.bankCode, bankProvider: selectedBank?.provider, paymentMethod: selectedBank?.supportedTransferMethods?.[0] || transferType, institutionNumber: form.recipientInstitutionNumber || undefined, transitNumber: form.recipientTransitNumber || undefined, routingType: form.recipientRoutingType || undefined }) });
       const d = await r.json();
-      if (d.beneficiary) { setBeneficiaries(p => [d.beneficiary, ...p]); setShowBenefForm(false); setNewBenef({ nickname:'', recipientName:'', bankName:'', accountNumber:'', iban:'', bic:'', currencyCode:'GBP', countryCode:'' }); }
+      if (d.beneficiary) { setBeneficiaries(p => [d.beneficiary, ...p]); setShowBenefForm(false); setNewBenef({ nickname:'', recipientName:'', bankName:'', accountNumber:'', iban:'', bic:'', currencyCode:DEFAULT_CURRENCY, countryCode:'' }); }
     } finally { setSavingBenef(false); }
   };
 
@@ -543,7 +544,7 @@ export default function TransfersPage() {
                     value={recipientNumber}
                     onChange={e => { setRecipientNumber(e.target.value.toUpperCase()); setRecipientLookup(null); setLookupError(''); }}
                     onKeyDown={e => e.key === 'Enter' && handleLookup()}
-                    placeholder="e.g. VLX-GBP-00000001"
+                    placeholder="e.g. VLX-EUR-00000001"
                     className={`${inputCls} flex-1 uppercase tracking-widest font-mono`}
                   />
                   <button

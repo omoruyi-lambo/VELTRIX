@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import EmptyState from '@/components/dashboard/EmptyState';
-import { SUPPORTED_CURRENCIES } from '@/lib/currencies';
+import { DEFAULT_CURRENCY, SUPPORTED_CURRENCIES, sortAccountsByCurrency } from '@/lib/currencies';
 
 const QUICK_ACTIONS = [
   { label: 'Transfer Money', href: '/dashboard/transfers', icon: 'fa-solid fa-arrow-right-arrow-left', color: 'bg-[#14283D]', text: 'text-white' },
@@ -70,7 +70,7 @@ export default function DashboardPage() {
   const [dataError,     setDataError]     = useState('');
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [copiedAccount, setCopiedAccount] = useState('');
-  const [displayCurrency, setDisplayCurrency] = useState('GBP');
+  const [displayCurrency, setDisplayCurrency] = useState(DEFAULT_CURRENCY);
   const [convertedBalances, setConvertedBalances] = useState({});
   const [conversionLoading, setConversionLoading] = useState(false);
   const [conversionError, setConversionError] = useState('');
@@ -115,7 +115,7 @@ export default function DashboardPage() {
       if (loadIssues.length) setDataError(loadIssues.join(' '));
 
       setProfile(prof || {});
-      setAccounts(accts || []);
+      setAccounts(sortAccountsByCurrency(accts || []));
       setNotifications(notifs || []);
 
       const txData = await transfersRes.json().catch(() => ({ transfers: [] }));
