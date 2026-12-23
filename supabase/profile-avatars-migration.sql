@@ -2,6 +2,24 @@
 -- Run in Supabase SQL Editor. The bucket is private; the application creates
 -- short-lived signed URLs after the authenticated user's storage policy passes.
 
+-- PostgREST needs table privileges in addition to RLS policies. These grants
+-- are intentionally limited to the authenticated role; the policies below
+-- still restrict every row to the signed-in customer's own profile.
+GRANT SELECT, UPDATE ON TABLE public.profiles TO authenticated;
+REVOKE ALL ON TABLE public.profiles FROM anon;
+
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "profiles_select_own" ON public.profiles;
+CREATE POLICY "profiles_select_own" ON public.profiles
+  FOR SELECT TO authenticated USING (auth.uid() = id);
+
+DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
+CREATE POLICY "profiles_update_own" ON public.profiles
+  FOR UPDATE TO authenticated
+  USING (auth.uid() = id)
+  WITH CHECK (auth.uid() = id);
+
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES ('profile-avatars', 'profile-avatars', FALSE, 5242880,
         ARRAY['image/jpeg', 'image/png', 'image/webp']::text[])
