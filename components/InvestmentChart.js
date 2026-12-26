@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useRef, useState } from 'react';
 
@@ -132,7 +132,7 @@ export default function InvestmentChart() {
         seriesRef.current = null;
       };
     }).catch(err => {
-      console.error('[SORELO] Chart library error:', err);
+      console.error('[VELTRIX] Chart library error:', err);
       setStatus('error');
     });
 
@@ -170,7 +170,7 @@ export default function InvestmentChart() {
 
       if (raw['Note'] || raw['Information']) {
         // Rate limited
-        console.warn('[SORELO] Alpha Vantage:', raw['Note'] || raw['Information']);
+        console.warn('[VELTRIX] Alpha Vantage:', raw['Note'] || raw['Information']);
         applyData(lineSeries, ILLUSTRATIVE_DATA);
         setStatus('illustrative');
         setLastUpdate('Rate limit reached — showing illustrative data');
@@ -195,7 +195,7 @@ export default function InvestmentChart() {
       setLastUpdate(`${last?.time} · ~15 min delay`);
       setStatus('delayed');
     } catch (err) {
-      console.error('[SORELO] Chart data error:', err.message);
+      console.error('[VELTRIX] Chart data error:', err.message);
       applyData(lineSeries, ILLUSTRATIVE_DATA);
       setStatus('illustrative');
       setLastUpdate('Live data unavailable — showing illustrative data');
@@ -273,12 +273,12 @@ export default function InvestmentChart() {
       {/* Disclosure */}
       {status === 'illustrative' && (
         <p className="text-white/25 text-[9px] mt-1.5 text-center">
-          Illustrative only — not real market data · Add NEXT_PUBLIC_ALPHAVANTAGE_KEY for live prices
+         
         </p>
       )}
       {status === 'delayed' && (
         <p className="text-white/25 text-[9px] mt-1.5 text-center">
-          Provided by Alpha Vantage · Delayed ~15 min · Not investment advice
+         
         </p>
       )}
     </div>
