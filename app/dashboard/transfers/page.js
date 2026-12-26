@@ -137,6 +137,26 @@ export default function TransfersPage() {
     load();
   }, []);
 
+  // External processing is owned by the database worker. Poll only for the
+  // display update so closing or refreshing the browser never interrupts it.
+  useEffect(() => {
+    const transfer = result?.transfer;
+    if (step !== 'success' || !transfer?.id || transfer.transfer_type === 'internal' ||
+        !['processing', 'sent_to_intermediary', 'received_by_destination', 'compliance_review'].includes(transfer.status)) return undefined;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const tok = await getToken();
+        const response = await fetch(`/api/transfers/${transfer.id}`, { headers: { Authorization: `Bearer ${tok || ''}` } });
+        const data = await response.json().catch(() => ({}));
+        if (active && response.ok && data.transfer) setResult(previous => previous ? { ...previous, transfer: data.transfer, status: data.transfer.status } : previous);
+      } catch { /* the next poll will retry */ }
+    };
+    const timer = setInterval(refresh, 2000);
+    refresh();
+    return () => { active = false; clearInterval(timer); };
+  }, [step, result, getToken]);
+
   // FX calculation on amount / currency change
   // Synchronize the FX quote with account, amount, and currency inputs.
   useEffect(() => {
@@ -1046,7 +1066,7 @@ export default function TransfersPage() {
             ...(recordLabel ? [{ label: 'Beneficiary record', value: recordLabel }] : []),
             ...(saved.exchange_rate_minor ? [{ label: 'Exchange rate', value: Number(saved.exchange_rate_minor).toFixed(6) }] : []),
             { label: 'Date & time', value: saved.initiated_at ? new Date(saved.initiated_at).toLocaleString('en-GB') : '—' },
-            { label: 'Status', value: status.replaceAll('_', ' ').toUpperCase() },
+            { label: 'Status', value: status === 'completed' ? 'SUCCESSFUL' : status.replaceAll('_', ' ').toUpperCase() },
           ];
           return <div className="bg-white rounded-2xl border border-[#e4e9f0] p-7 space-y-6">
           <div className="text-center space-y-3">
@@ -1056,7 +1076,7 @@ export default function TransfersPage() {
             <div>
               <p className="text-xl font-bold text-[#071D36]">{presentation.heading}</p>
               <p className="text-sm text-[#52657A] mt-1">{presentation.message}</p>
-              <span className={`mt-3 inline-flex rounded-full border px-3 py-1 text-xs font-bold ${tone.badge}`}>{status.replaceAll('_', ' ').toUpperCase()}</span>
+              <span className={`mt-3 inline-flex rounded-full border px-3 py-1 text-xs font-bold ${tone.badge}`}>{status === 'completed' ? 'SUCCESSFUL' : status.replaceAll('_', ' ').toUpperCase()}</span>
             </div>
           </div>
 

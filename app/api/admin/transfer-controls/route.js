@@ -30,10 +30,14 @@ export async function PATCH(request) {
     const body = await request.json().catch(() => ({}));
     const enabled = Boolean(body.enabled);
     const duration = Number(body.pending_duration_days);
+    const processingDuration = Number(body.processing_duration_seconds ?? 8);
     const reason = String(body.customer_facing_reason || body.customer_reason || '').trim();
     const scope = String(body.transfer_scope || 'all');
     if (!Number.isInteger(duration) || duration < 1 || duration > 365) {
       return NextResponse.json({ error: 'Pending duration must be a whole number from 1 to 365 days.' }, { status: 400 });
+    }
+    if (!Number.isInteger(processingDuration) || processingDuration < 1 || processingDuration > 86400) {
+      return NextResponse.json({ error: 'Processing duration must be a whole number from 1 to 86400 seconds.' }, { status: 400 });
     }
     if (!reason || reason.length > 500) return NextResponse.json({ error: 'A customer-facing reason up to 500 characters is required.' }, { status: 400 });
     if (!['all', 'international', 'external', 'internal'].includes(scope)) {
@@ -43,6 +47,7 @@ export async function PATCH(request) {
     const { data, error } = await auth.supabase.from('transfer_processing_controls').upsert({
       id: before?.id,
       enabled, pending_duration_days: duration, customer_facing_reason: reason, customer_reason: reason,
+      processing_duration_seconds: processingDuration,
       transfer_scope: scope, updated_by: auth.user.id, updated_at: new Date().toISOString(),
     }, { onConflict: 'id' }).select('*').single();
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });

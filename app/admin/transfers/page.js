@@ -32,6 +32,10 @@ function statusBadge(status) {
   return map[status] || 'bg-[#F0F3F8] text-[#52657A] border-[#e4e9f0]';
 }
 
+function statusLabel(status) {
+  return status === 'completed' ? 'successful' : String(status || '').replaceAll('_', ' ');
+}
+
 function maskAccount(value) {
   if (!value) return '—';
   const compact = String(value).replace(/\s/g, '');
@@ -242,9 +246,10 @@ export default function AdminTransfersPage() {
           {controls && <span className={`rounded-full px-3 py-1 text-xs font-bold ${controls.enabled ? 'bg-amber-50 text-amber-700' : 'bg-green-50 text-green-700'}`}>{controls.enabled ? 'PENDING MODE ON' : 'NORMAL PROCESSING'}</span>}
         </div>
         {controls && <>
-          <div className="grid gap-3 md:grid-cols-4">
+          <div className="grid gap-3 md:grid-cols-5">
             <label className="flex items-center gap-2 text-sm font-semibold text-[#172536]"><input type="checkbox" checked={controls.enabled} onChange={e => setControls({ ...controls, enabled: e.target.checked })} /> Enable pending mode</label>
             <label className="text-xs text-[#52657A]">Duration (days)<input type="number" min="1" max="365" value={controls.pending_duration_days} onChange={e => setControls({ ...controls, pending_duration_days: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]" /></label>
+            <label className="text-xs text-[#52657A]">External processing (seconds)<input type="number" min="1" max="86400" value={controls.processing_duration_seconds ?? 8} onChange={e => setControls({ ...controls, processing_duration_seconds: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]" /></label>
             <label className="text-xs text-[#52657A]">Affected transfers<select value={controls.transfer_scope} onChange={e => setControls({ ...controls, transfer_scope: e.target.value })} className="mt-1 w-full rounded-lg border border-[#dce3ec] px-3 py-2 text-sm text-[#071D36]"><option value="all">All new transfers</option><option value="international">International only</option><option value="external">External only</option><option value="internal">Internal only</option></select></label>
             <button onClick={saveControls} disabled={savingControls} className="self-end rounded-lg bg-[#071D36] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{savingControls ? 'Saving…' : 'Save controls'}</button>
           </div>
@@ -330,7 +335,7 @@ export default function AdminTransfersPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-1">
                       <p className="text-xs font-semibold text-[#071D36] truncate">{t.recipient_name}</p>
-                      <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full border flex-shrink-0 ${statusBadge(t.status)}`}>{t.status}</span>
+                      <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full border flex-shrink-0 ${statusBadge(t.status)}`}>{statusLabel(t.status)}</span>
                     </div>
                     <p className="text-[10px] text-[#52657A] truncate">{t.reference}</p>
                     <p className="text-[10px] text-[#2687B4] font-semibold">{formatMinor(t.total_debit_minor, t.sender_currency)}</p>
@@ -357,7 +362,7 @@ export default function AdminTransfersPage() {
                   <p className="text-lg font-bold text-[#071D36]">{selected.reference}</p>
                   <p className="text-sm text-[#52657A]">{selected.transfer_type} · {formatDate(selected.initiated_at)}</p>
                 </div>
-                <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${statusBadge(selected.status)}`}>{selected.status}</span>
+                <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${statusBadge(selected.status)}`}>{statusLabel(selected.status)}</span>
               </div>
 
               {/* Details grid */}

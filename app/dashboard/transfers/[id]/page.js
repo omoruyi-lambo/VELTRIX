@@ -8,7 +8,7 @@ const STEPS = ['initiated','pending','review_required','processing','compliance_
 const LABELS = {
   initiated:'Transfer initiated', pending:'Pending review', review_required:'Review required', processing:'Processing', compliance_review:'Compliance review',
   sent_to_intermediary:'Sent to intermediary bank',
-  received_by_destination:'Received by destination bank', completed:'Completed',
+  received_by_destination:'Received by destination bank', completed:'Successful',
 };
 
 export default function TransferTrackingPage({ params }) {
@@ -69,7 +69,7 @@ export default function TransferTrackingPage({ params }) {
           <div><p className="text-xs text-[#52657A]">Recipient</p><p className="font-semibold text-[#071D36]">{transfer.recipient_name}</p></div>
           <div><p className="text-xs text-[#52657A]">Receiving bank</p><p className="font-semibold text-[#071D36]">{transfer.recipient_bank_name || 'Verification required'}</p></div>
           <div><p className="text-xs text-[#52657A]">Amount</p><p className="font-semibold text-[#071D36]">{transfer.debit_amount_minor / 100} {transfer.sender_currency}</p></div>
-          <div><p className="text-xs text-[#52657A]">Current status</p><p className="font-semibold capitalize text-[#071D36]">{transfer.status.replaceAll('_',' ')}</p></div>
+          <div><p className="text-xs text-[#52657A]">Current status</p><p className="font-semibold capitalize text-[#071D36]">{LABELS[transfer.status] || transfer.status.replaceAll('_',' ')}</p></div>
         </div>
       </div>
 
