@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback } from 'react';
 import PageHeader from '@/components/dashboard/PageHeader';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import Link from 'next/link';
-import { INTERNATIONAL_DESTINATIONS, getRecipientRequirements, validateRecipientBankDetails } from '@/lib/internationalTransfers';
+import { INTERNATIONAL_DESTINATIONS, getRecipientRequirements, validateRecipientBankDetails, maskAccountIdentifier } from '@/lib/internationalTransfers';
 import { validateIbanDetailed, normalizeIban, formatIban, maskIban } from '@/lib/iban';
 import { DEFAULT_CURRENCY, SUPPORTED_CURRENCIES, CURRENCY_CONFIG, formatMinor, sortAccountsByCurrency } from '@/lib/currencies';
 import { getTransferStatusPresentation } from '@/lib/transferStatus';
@@ -1040,6 +1040,7 @@ export default function TransfersPage() {
           const savedRecipientName = snap.beneficiary_name || saved.recipient_name || result.recipientName;
           const savedBankName = snap.bank_name || saved.recipient_bank_name;
           const savedIban = snap.iban || saved.recipient_iban;
+          const savedAccountNumber = snap.account_number || saved.recipient_account_number;
           const savedBic = snap.bic_swift || saved.recipient_bic;
           const savedBankAddress = snap.bank_address || saved.recipient_bank_address;
           const savedCityPostal = [snap.city || saved.recipient_city, snap.postal_code || saved.recipient_postal_code].filter(Boolean).join(', ');
@@ -1057,6 +1058,7 @@ export default function TransfersPage() {
             { label: 'Recipient amount', value: fmt(saved.credit_amount_minor ?? result.fxData?.creditMinor, destinationCurrency) },
             { label: 'Recipient', value: savedRecipientName },
             ...(savedIban ? [{ label: 'IBAN', value: maskIban(savedIban) }] : []),
+            ...(!savedIban && savedAccountNumber ? [{ label: 'Account number', value: maskAccountIdentifier(savedAccountNumber) }] : []),
             ...(savedBankName ? [{ label: 'Recipient bank', value: savedBankName }] : []),
             ...(savedBic ? [{ label: 'BIC / SWIFT', value: savedBic }] : []),
             ...(savedBankAddress ? [{ label: 'Bank address', value: savedBankAddress }] : []),
@@ -1111,7 +1113,7 @@ export default function TransfersPage() {
             {receiptError && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">{receiptError}</p>}
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row">
             <button onClick={resetForm}
               className="flex-1 border border-[#e4e9f0] hover:border-[#2687B4] text-[#52657A] hover:text-[#2687B4] font-semibold py-3 rounded-xl text-sm transition-all">
               New Transfer
@@ -1119,6 +1121,10 @@ export default function TransfersPage() {
             <Link href="/dashboard/transactions"
               className="flex-1 flex items-center justify-center gap-2 bg-[#071D36] hover:bg-[#102B48] text-white font-semibold py-3 rounded-xl text-sm transition-colors">
               View History <i className="fa-solid fa-arrow-right text-xs" />
+            </Link>
+            <Link href="/dashboard"
+              className="flex-1 flex items-center justify-center gap-2 border border-[#e4e9f0] hover:border-[#2687B4] text-[#52657A] hover:text-[#2687B4] font-semibold py-3 rounded-xl text-sm transition-all">
+              Return to Dashboard
             </Link>
           </div>
 

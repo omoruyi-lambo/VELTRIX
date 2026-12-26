@@ -7,7 +7,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import { maskAccountIdentifier } from '@/lib/internationalTransfers';
 import Link from 'next/link';
 
-const FILTERS = ['All','Posted','Completed','Pending','Processing','Failed','Reversed'];
+const FILTERS = ['All','Posted','Successful','Pending','Processing','Failed','Rejected','Cancelled','Reversed'];
 const CURRENCY_SYMBOLS = { GBP:'£', USD:'$', EUR:'€', CAD:'C$', CHF:'Fr', NGN:'₦', AUD:'A$', SGD:'S$', JPY:'¥', INR:'₹', BRL:'R$' };
 
 function fmt(minor, currency) {
@@ -35,6 +35,18 @@ function statusBadge(status) {
     reversed:   'bg-purple-50 text-purple-700 border-purple-200',
   };
   return map[status] || 'bg-[#F0F3F8] text-[#52657A] border-[#e4e9f0]';
+}
+
+function statusLabel(status) {
+  const labels = {
+    completed: 'Successful',
+    processing: 'Processing',
+    sent_to_intermediary: 'Processing',
+    received_by_destination: 'Processing',
+    compliance_review: 'Processing',
+    review_required: 'Pending',
+  };
+  return labels[status] || String(status || '').replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase());
 }
 
 function TransferRow({ txn, userId, onClick }) {
@@ -66,7 +78,7 @@ function TransferRow({ txn, userId, onClick }) {
               {isAdjustment ? (isCredit ? '+' : '-') : isSender ? '-' : '+'}{fmt(amount, currency)}
             </p>
             <span className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border mt-0.5 ${statusBadge(txn.status)}`}>
-              {txn.status.charAt(0).toUpperCase() + txn.status.slice(1)}
+              {statusLabel(txn.status)}
             </span>
           </div>
         </div>
@@ -104,7 +116,7 @@ function TransferDetail({ txn, userId, onClose }) {
   ] : [
     { label: 'Reference',          value: txn.reference },
     { label: 'Type',               value: txn.transfer_type === 'internal' ? 'SORELO Transfer' : 'International Transfer' },
-    { label: 'Status',             value: txn.status.charAt(0).toUpperCase() + txn.status.slice(1) },
+    { label: 'Status',             value: statusLabel(txn.status) },
     { label: 'Recipient',          value: recipientName },
     ...(recipientBank              ? [{ label: 'Bank',       value: recipientBank }]              : []),
     ...(txn.recipient_account_number ? [{ label: 'Recipient Acc.', value: txn.recipient_account_number }] : []),
@@ -216,7 +228,7 @@ export default function TransactionsPage() {
       try {
         const params = new URLSearchParams({ limit: '50', offset: String(page * 50) });
         if (search.trim()) params.set('search', search.trim());
-        if (activeFilter !== 'All') params.set('status', activeFilter.toLowerCase());
+        if (activeFilter !== 'All') params.set('status', activeFilter === 'Successful' ? 'completed' : activeFilter.toLowerCase());
         const response = await fetch(`/api/transfers?${params}`, { headers: { Authorization: `Bearer ${session.access_token}` } });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Unable to load transaction history.');
