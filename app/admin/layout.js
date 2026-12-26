@@ -30,7 +30,7 @@ const NAV = [
     items: [
       { label: 'Transactions', href: '/admin/transactions', icon: 'fa-solid fa-list-ul' },
       { label: 'All Transfers', href: '/admin/transfers', icon: 'fa-solid fa-arrow-right-arrow-left' },
-      { label: 'Beneficiaries', href: '/admin/beneficiaries', icon: 'fa-solid fa-address-book' },
+      { label: 'Saved Beneficiaries', href: '/admin/beneficiaries', icon: 'fa-solid fa-address-book' },
       { label: 'Audit Logs', href: '/admin/audit-logs', icon: 'fa-solid fa-clipboard-list' },
     ],
   },

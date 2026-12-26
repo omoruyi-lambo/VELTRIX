@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import PageHeader from '@/components/dashboard/PageHeader';
 import EmptyState from '@/components/dashboard/EmptyState';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
+import { maskAccountIdentifier } from '@/lib/internationalTransfers';
 import Link from 'next/link';
 
 const FILTERS = ['All','Posted','Completed','Pending','Processing','Failed','Reversed'];
@@ -80,6 +81,18 @@ function TransferDetail({ txn, userId, onClose }) {
   const isAdjustment = txn.transfer_type === 'adjustment';
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [receiptError, setReceiptError] = useState('');
+  const snap = txn.beneficiary_snapshot || {};
+  const recipientName = snap.beneficiary_name || txn.recipient_name;
+  const recipientBank = snap.bank_name || txn.recipient_bank_name;
+  const recipientIban = snap.iban || txn.recipient_iban;
+  const recipientBic = snap.bic_swift || txn.recipient_bic;
+  const bankAddress = snap.bank_address || txn.recipient_bank_address;
+  const city = snap.city || txn.recipient_city;
+  const postalCode = snap.postal_code || txn.recipient_postal_code;
+  const countryCode = snap.country_code || txn.recipient_country_code;
+  const beneficiaryRecord = snap.verification_status === 'verified'
+    ? 'Saved beneficiary (verified)'
+    : snap.source === 'manual_unverified' ? 'Manual entry (unverified)' : null;
 
   const rows = isAdjustment ? [
     { label: 'Reference', value: txn.reference },
@@ -92,12 +105,15 @@ function TransferDetail({ txn, userId, onClose }) {
     { label: 'Reference',          value: txn.reference },
     { label: 'Type',               value: txn.transfer_type === 'internal' ? 'SORELO Transfer' : 'International Transfer' },
     { label: 'Status',             value: txn.status.charAt(0).toUpperCase() + txn.status.slice(1) },
-    { label: 'Recipient',          value: txn.recipient_name },
-    ...(txn.recipient_bank_name    ? [{ label: 'Bank',       value: txn.recipient_bank_name }]    : []),
+    { label: 'Recipient',          value: recipientName },
+    ...(recipientBank              ? [{ label: 'Bank',       value: recipientBank }]              : []),
     ...(txn.recipient_account_number ? [{ label: 'Recipient Acc.', value: txn.recipient_account_number }] : []),
-    ...(txn.recipient_iban         ? [{ label: 'IBAN',       value: txn.recipient_iban }]         : []),
-    ...(txn.recipient_bic          ? [{ label: 'BIC/SWIFT',  value: txn.recipient_bic }]          : []),
-    ...(txn.recipient_country      ? [{ label: 'Country',    value: txn.recipient_country }]      : []),
+    ...(recipientIban              ? [{ label: 'IBAN',       value: maskAccountIdentifier(recipientIban) }] : []),
+    ...(recipientBic               ? [{ label: 'BIC/SWIFT',  value: recipientBic }]               : []),
+    ...(bankAddress                ? [{ label: 'Bank address', value: bankAddress }]              : []),
+    ...[city || postalCode ? [{ label: 'City / postal code', value: [city, postalCode].filter(Boolean).join(', ') }] : []],
+    ...(txn.recipient_country || snap.country ? [{ label: 'Country', value: `${snap.country || txn.recipient_country}${countryCode ? ` (${countryCode})` : ''}` }] : []),
+    ...(beneficiaryRecord ? [{ label: 'Beneficiary record', value: beneficiaryRecord }] : []),
     { label: 'Amount sent',        value: fmt(txn.debit_amount_minor, txn.sender_currency) },
     { label: 'Transfer fee',       value: fmt(txn.fee_minor, txn.sender_currency) },
     { label: 'Total charged',      value: fmt(txn.total_debit_minor, txn.sender_currency) },

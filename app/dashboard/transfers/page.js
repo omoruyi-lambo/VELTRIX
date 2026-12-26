@@ -6,6 +6,7 @@ import PageHeader from '@/components/dashboard/PageHeader';
 import { getSupabaseBrowserClient } from '@/lib/supabase/browserClient';
 import Link from 'next/link';
 import { INTERNATIONAL_DESTINATIONS, getRecipientRequirements, validateRecipientBankDetails } from '@/lib/internationalTransfers';
+import { validateIbanDetailed, normalizeIban, formatIban, maskIban } from '@/lib/iban';
 import { DEFAULT_CURRENCY, SUPPORTED_CURRENCIES, CURRENCY_CONFIG, formatMinor, sortAccountsByCurrency } from '@/lib/currencies';
 import { getTransferStatusPresentation } from '@/lib/transferStatus';
 
@@ -41,6 +42,11 @@ export default function TransfersPage() {
   const [lookingUp,        setLookingUp]         = useState(false);
   const [lookupError,      setLookupError]       = useState('');
 
+  // Saved beneficiary directory lookup (international / external transfers)
+  const [ibanInput,    setIbanInput]    = useState('');
+  const [ibanLookup,   setIbanLookup]   = useState({ status: 'idle', beneficiary: null, message: '' });
+  const [manualMode,   setManualMode]   = useState(false);
+
   const [form, setForm] = useState({
     senderAccountId:        '',
     amountDisplay:          '',
@@ -61,6 +67,9 @@ export default function TransfersPage() {
     recipientTransitNumber: '',
     recipientRoutingType:   '',
     recipientBankAddress:   '',
+    recipientCity:          '',
+    recipientPostalCode:    '',
+    beneficiaryDirectoryId: '',
   });
 
   const [newBenef, setNewBenef] = useState({
@@ -156,9 +165,13 @@ export default function TransfersPage() {
     if (b.recipient_type === 'internal' && b.veltrix_account_id) {
       setTransferType('internal');
     } else {
-      setTransferType('international');
+            setTransferType('international');
+      setManualMode(true);
+      setIbanInput(b.iban || '');
+      setIbanLookup({ status: 'idle', beneficiary: null, message: '' });
       setForm(f => ({
         ...f,
+        beneficiaryDirectoryId: '',
         recipientName:          b.recipient_name,
         recipientAccountNumber: b.account_number || '',
         recipientBankName:      b.bank_name || '',
@@ -169,11 +182,82 @@ export default function TransfersPage() {
         recipientRoutingCode:   b.sort_code || '',
         recipientInstitutionNumber: b.metadata?.institutionNumber || '',
         recipientTransitNumber: b.metadata?.transitNumber || '',
-        recipientRoutingType: b.metadata?.routingType || '',
+        recipientRoutingType:   b.metadata?.routingType || '',
+        recipientCity:          '',
+        recipientPostalCode:    '',
         destinationCurrency:    b.currency_code,
       }));
     }
   }, [form.beneficiaryId, beneficiaries]);
+
+  // Automatic saved beneficiary lookup by IBAN (debounced, validated before querying).
+  useEffect(() => {
+    if (transferType === 'internal' || manualMode) return undefined;
+    const raw = ibanInput.trim();
+    const clearDirectoryFields = () => setForm(f => (f.beneficiaryDirectoryId
+      ? { ...f, beneficiaryDirectoryId: '', recipientName: '', recipientIban: '', recipientBankName: '', recipientBic: '', recipientBankAddress: '', recipientCity: '', recipientPostalCode: '', recipientCountry: '', recipientCountryCode: '', recipientRoutingCode: '', recipientInstitutionNumber: '', recipientTransitNumber: '', recipientRoutingType: '' }
+      : f));
+    if (!raw) {
+      setIbanLookup({ status: 'idle', beneficiary: null, message: '' });
+      return undefined;
+    }
+    const check = validateIbanDetailed(raw);
+    if (!check.valid) {
+      setIbanLookup({ status: 'invalid', beneficiary: null, message: check.error });
+      clearDirectoryFields();
+      return undefined;
+    }
+    let cancelled = false;
+    setIbanLookup({ status: 'loading', beneficiary: null, message: '' });
+    const timer = setTimeout(async () => {
+      try {
+        const tok = await getToken();
+        if (!tok) { if (!cancelled) setIbanLookup({ status: 'error', beneficiary: null, message: 'Please sign in again to look up a beneficiary.' }); return; }
+        const response = await fetch(`/api/transfers/beneficiary-lookup?iban=${encodeURIComponent(check.normalized)}`, {
+          headers: { Authorization: `Bearer ${tok}` },
+        });
+        const data = await response.json().catch(() => ({}));
+        if (cancelled) return;
+        if (response.ok && data.status === 'found' && data.beneficiary) {
+          const b = data.beneficiary;
+          setIbanLookup({ status: 'found', beneficiary: b, message: '' });
+          setForm(f => ({
+            ...f,
+            beneficiaryDirectoryId: b.id,
+            recipientName: b.beneficiaryName,
+            recipientIban: b.iban,
+            recipientBankName: b.bankName,
+            recipientBic: b.bicSwift || '',
+            recipientBankAddress: b.bankAddress || '',
+            recipientCity: b.city || '',
+            recipientPostalCode: b.postalCode || '',
+            recipientCountry: b.country || '',
+            recipientCountryCode: b.countryCode || '',
+            recipientRoutingCode: '',
+            recipientInstitutionNumber: '',
+            recipientTransitNumber: '',
+            recipientRoutingType: '',
+            destinationCurrency: b.currency || f.destinationCurrency,
+          }));
+          setSelectedBank(null);
+          setBankLookup(null);
+          return;
+        }
+        const notFound = response.status === 404 || data.status === 'not_found';
+        setIbanLookup({
+          status: notFound ? 'not_found' : 'error',
+          beneficiary: null,
+          message: data.error || (notFound ? 'Beneficiary not found.' : 'Beneficiary lookup failed. Please try again.'),
+        });
+        clearDirectoryFields();
+      } catch {
+        if (!cancelled) {
+          setIbanLookup({ status: 'error', beneficiary: null, message: 'Beneficiary lookup is unavailable right now. Please try again.' });
+        }
+      }
+    }, 600);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [ibanInput, transferType, manualMode, getToken]);
 
   // Account number lookup for internal transfers
   const handleLookup = useCallback(async () => {
@@ -260,6 +344,46 @@ export default function TransfersPage() {
   const bal      = balances[form.senderAccountId];
   const amount   = Math.round(parseFloat(form.amountDisplay || '0') * 100);
 
+  const handleManualToggle = () => {
+    const next = !manualMode;
+    setManualMode(next);
+    setError('');
+    if (next) {
+      setIbanLookup({ status: 'idle', beneficiary: null, message: '' });
+      setForm(f => ({
+        ...f,
+        beneficiaryDirectoryId: '',
+        recipientName: '',
+        recipientIban: ibanInput ? normalizeIban(ibanInput) : '',
+        recipientBankName: '',
+        recipientBic: '',
+        recipientBankAddress: '',
+        recipientCity: '',
+        recipientPostalCode: '',
+        recipientCountry: '',
+        recipientCountryCode: '',
+      }));
+    } else {
+      setForm(f => ({
+        ...f,
+        beneficiaryDirectoryId: '',
+        recipientName: '',
+        recipientIban: '',
+        recipientBankName: '',
+        recipientBic: '',
+        recipientBankAddress: '',
+        recipientCity: '',
+        recipientPostalCode: '',
+        recipientCountry: '',
+        recipientCountryCode: '',
+        recipientRoutingCode: '',
+        recipientInstitutionNumber: '',
+        recipientTransitNumber: '',
+        recipientRoutingType: '',
+      }));
+    }
+  };
+
   const validate = () => {
     if (!form.senderAccountId) return 'Please select a source account.';
     if (!amount || amount <= 0) return 'Please enter a valid amount.';
@@ -270,6 +394,10 @@ export default function TransfersPage() {
     }
     if (transferType === 'internal' && !recipientLookup) return 'Please look up a valid recipient account number.';
     if (transferType === 'internal' && recipientLookup && form.destinationCurrency !== recipientLookup.currencyCode) return `This recipient account accepts ${recipientLookup.currencyCode}.`;
+    if (transferType !== 'internal' && !manualMode) {
+      if (ibanLookup.status === 'loading') return 'Please wait for the beneficiary lookup to finish.';
+      if (!form.beneficiaryDirectoryId) return 'Look up a saved beneficiary, or choose manual entry for an unverified transfer.';
+    }
     if (transferType !== 'internal' && !form.recipientName?.trim()) return 'Please enter the recipient name.';
     if (transferType !== 'internal') {
       return validateRecipientBankDetails({
@@ -381,8 +509,12 @@ export default function TransfersPage() {
           recipientAccountNumber: form.recipientAccountNumber || undefined,
           recipientBankName:      form.recipientBankName || undefined,
           recipientCountry:       form.recipientCountry || undefined,
+          recipientCountryCode:   form.recipientCountryCode || undefined,
           recipientIban:          form.recipientIban || undefined,
           recipientBic:           form.recipientBic || undefined,
+          recipientCity:          form.recipientCity || undefined,
+          recipientPostalCode:    form.recipientPostalCode || undefined,
+          beneficiaryDirectoryId: form.beneficiaryDirectoryId || undefined,
           recipientRoutingCode:   form.recipientRoutingCode || undefined,
           recipientInstitutionNumber: form.recipientInstitutionNumber || undefined,
           recipientTransitNumber: form.recipientTransitNumber || undefined,
@@ -430,7 +562,8 @@ export default function TransfersPage() {
   const resetForm = () => {
     setStep('details'); setResult(null); setError(''); setFxData(null);
     setRecipientNumber(''); setRecipientLookup(null); setLookupError('');
-    setForm(f => ({ ...f, amountDisplay:'', recipientName:'', recipientAccountNumber:'', recipientBankName:'', recipientCountry:'', recipientIban:'', recipientBic:'', recipientRoutingCode:'', recipientInstitutionNumber:'', recipientTransitNumber:'', recipientRoutingType:'', beneficiaryId:'', description:'', transferReference:'' }));
+    setIbanInput(''); setIbanLookup({ status: 'idle', beneficiary: null, message: '' }); setManualMode(false);
+    setForm(f => ({ ...f, amountDisplay:'', recipientName:'', recipientAccountNumber:'', recipientBankName:'', recipientCountry:'', recipientCountryCode:'', recipientIban:'', recipientBic:'', recipientRoutingCode:'', recipientInstitutionNumber:'', recipientTransitNumber:'', recipientRoutingType:'', recipientBankAddress:'', recipientCity:'', recipientPostalCode:'', beneficiaryDirectoryId:'', beneficiaryId:'', description:'', transferReference:'' }));
   };
 
   if (loading) {
@@ -578,9 +711,70 @@ export default function TransfersPage() {
             </div>
           )}
 
-          {/* International: recipient details */}
+          {/* International / external: IBAN lookup and beneficiary confirmation */}
           {transferType !== 'internal' && (
             <div className="space-y-3">
+              {!manualMode && (
+                <div className="space-y-2">
+                  <label htmlFor="beneficiary-iban" className="text-sm font-medium text-[#071D36]">Beneficiary IBAN <span className="text-[#2687B4]">*</span></label>
+                  <div className="relative">
+                    <input
+                      id="beneficiary-iban"
+                      type="text"
+                      value={ibanInput}
+                      onChange={event => { setIbanInput(event.target.value.toUpperCase()); setError(''); }}
+                      placeholder="e.g. BE75 9055 8265 4351"
+                      className={`${inputCls} font-mono`}
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-describedby="iban-lookup-status"
+                    />
+                    {ibanLookup.status === 'loading' && (
+                      <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#3B82A0]"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /></span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#52657A]">Enter the IBAN. SORELO will look up the saved beneficiary automatically.</p>
+                  <div id="iban-lookup-status" aria-live="polite">
+                    {ibanLookup.status === 'loading' && <p role="status" className="text-xs text-[#52657A]">Looking up saved beneficiary…</p>}
+                    {ibanLookup.status === 'invalid' && <p role="alert" className="flex items-start gap-1.5 text-xs text-red-600"><i className="fa-solid fa-circle-xmark mt-0.5" aria-hidden="true" />{ibanLookup.message}</p>}
+                    {ibanLookup.status === 'not_found' && (
+                      <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        <p className="font-semibold">Beneficiary not found</p>
+                        <p className="mt-0.5 text-xs">Check the IBAN and try again, or enter the beneficiary details manually.</p>
+                      </div>
+                    )}
+                    {ibanLookup.status === 'error' && <p role="alert" className="flex items-start gap-1.5 text-xs text-red-600"><i className="fa-solid fa-circle-xmark mt-0.5" aria-hidden="true" />{ibanLookup.message}</p>}
+                    {ibanLookup.status === 'found' && ibanLookup.beneficiary && (
+                      <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+                        <p className="flex items-center gap-2 text-sm font-semibold text-green-800"><i className="fa-solid fa-circle-check" aria-hidden="true" />Beneficiary found</p>
+                        <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
+                          <div><dt className="text-xs text-[#52657A]">Beneficiary</dt><dd className="font-semibold text-[#14283D]">{ibanLookup.beneficiary.beneficiaryName}</dd></div>
+                          <div><dt className="text-xs text-[#52657A]">Bank</dt><dd className="font-semibold text-[#14283D]">{ibanLookup.beneficiary.bankName}</dd></div>
+                          <div><dt className="text-xs text-[#52657A]">IBAN</dt><dd className="break-all font-mono font-semibold text-[#14283D]">{formatIban(ibanLookup.beneficiary.iban)}</dd></div>
+                          <div><dt className="text-xs text-[#52657A]">BIC / SWIFT</dt><dd className="font-mono font-semibold text-[#14283D]">{ibanLookup.beneficiary.bicSwift}</dd></div>
+                          <div><dt className="text-xs text-[#52657A]">Country</dt><dd className="font-semibold text-[#14283D]">{ibanLookup.beneficiary.country} ({ibanLookup.beneficiary.countryCode})</dd></div>
+                          <div><dt className="text-xs text-[#52657A]">Currency</dt><dd className="font-semibold text-[#14283D]">{ibanLookup.beneficiary.currency}</dd></div>
+                          {(ibanLookup.beneficiary.bankAddress || ibanLookup.beneficiary.city) && (
+                            <div className="sm:col-span-2"><dt className="text-xs text-[#52657A]">Bank address</dt><dd className="text-[#14283D]">{[ibanLookup.beneficiary.bankAddress, ibanLookup.beneficiary.city, ibanLookup.beneficiary.postalCode].filter(Boolean).join(', ')}</dd></div>
+                          )}
+                        </dl>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button type="button" onClick={handleManualToggle} className="text-xs font-semibold text-[#3B82A0] hover:underline">
+                      Enter beneficiary details manually (unverified)
+                    </button>
+                    {ibanLookup.status === 'not_found' && <span className="text-xs text-[#52657A]">You can correct the IBAN above.</span>}
+                  </div>
+                </div>
+              )}
+              {manualMode && (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                    <p className="text-xs text-amber-900"><i className="fa-solid fa-triangle-exclamation mr-1.5" aria-hidden="true" />Unverified manual entry. SORELO has not verified these details.</p>
+                    <button type="button" onClick={handleManualToggle} className="text-xs font-semibold text-[#3B82A0] hover:underline">Use saved beneficiary lookup</button>
+                  </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {recipientFields.map(({ key, label, placeholder, required }) => (
                   <div key={key} className="space-y-1.5">
@@ -634,6 +828,8 @@ export default function TransfersPage() {
                   </div>
                 ) : null}
               </div>
+                </>
+              )}
             </div>
           )}
 
@@ -656,7 +852,7 @@ export default function TransfersPage() {
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-[#071D36]">They receive in</label>
-              <select value={form.destinationCurrency} onChange={setF('destinationCurrency')} disabled={transferType === 'internal' && Boolean(recipientLookup)} className={`${inputCls} disabled:cursor-not-allowed disabled:bg-[#F5F7FA]`}>
+              <select value={form.destinationCurrency} onChange={setF('destinationCurrency')} disabled={(transferType === 'internal' && Boolean(recipientLookup)) || Boolean(form.beneficiaryDirectoryId)} className={`${inputCls} disabled:cursor-not-allowed disabled:bg-[#F5F7FA]`}>
                 {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
@@ -757,8 +953,18 @@ export default function TransfersPage() {
           <div className="space-y-0">
             {[
               { label:'From',                value:`${sender?.display_name} · ${sender?.account_number}` },
-              { label:'To',                  value: transferType === 'internal' ? `${recipientLookup?.accountHolder} · ${recipientLookup?.accountNumber}` : form.recipientName },
-              ...(transferType !== 'internal' && form.recipientBankName ? [{ label:'Bank', value: form.recipientBankName }] : []),
+              ...(transferType === 'internal'
+                ? [{ label:'To', value: `${recipientLookup?.accountHolder} · ${recipientLookup?.accountNumber}` }]
+                : [
+                    { label:'Beneficiary', value: form.recipientName },
+                    ...(form.recipientBankName ? [{ label:'Bank', value: form.recipientBankName }] : []),
+                    ...(form.recipientIban ? [{ label:'IBAN', value: formatIban(form.recipientIban) }] : []),
+                    ...(form.recipientBic ? [{ label:'BIC / SWIFT', value: form.recipientBic }] : []),
+                    ...(form.recipientCountry ? [{ label:'Country', value: `${form.recipientCountry}${form.recipientCountryCode ? ` (${form.recipientCountryCode})` : ''}` }] : []),
+                    { label:'Destination currency', value: form.destinationCurrency },
+                    { label:'Beneficiary record', value: form.beneficiaryDirectoryId ? 'Saved beneficiary (verified record)' : 'Manual entry (unverified)' },
+                    ...(form.beneficiaryDirectoryId && ibanLookup.beneficiary?.city ? [{ label:'Bank address', value: [ibanLookup.beneficiary.bankAddress, ibanLookup.beneficiary.city, ibanLookup.beneficiary.postalCode].filter(Boolean).join(', ') }] : []),
+                  ]),
               { label:'Transfer amount',     value: fmt(amount, sender?.currency_code) },
               ...(sender?.currency_code !== form.destinationCurrency
                 ? [{ label:'Exchange rate', value: `1 ${sender?.currency_code} = ${fxData.rate?.toFixed(4)} ${form.destinationCurrency}` }]
@@ -810,15 +1016,34 @@ export default function TransfersPage() {
           }[presentation.tone];
           const amountCurrency = saved.sender_currency || sender?.currency_code;
           const destinationCurrency = saved.destination_currency || form.destinationCurrency;
+          const snap = saved.beneficiary_snapshot || {};
+          const savedRecipientName = snap.beneficiary_name || saved.recipient_name || result.recipientName;
+          const savedBankName = snap.bank_name || saved.recipient_bank_name;
+          const savedIban = snap.iban || saved.recipient_iban;
+          const savedBic = snap.bic_swift || saved.recipient_bic;
+          const savedBankAddress = snap.bank_address || saved.recipient_bank_address;
+          const savedCityPostal = [snap.city || saved.recipient_city, snap.postal_code || saved.recipient_postal_code].filter(Boolean).join(', ');
+          const savedCountry = snap.country || saved.recipient_bank_country || saved.recipient_country;
+          const savedCountryCode = snap.country_code || saved.recipient_country_code;
+          const savedCurrency = snap.currency || destinationCurrency;
+          const recordLabel = snap.verification_status === 'verified'
+            ? 'Saved beneficiary (verified record)'
+            : snap.source === 'manual_unverified' ? 'Manual entry (unverified)' : null;
           const details = [
             { label: 'Transaction reference', value: saved.reference || result.reference },
             { label: 'Transfer amount', value: fmt(saved.debit_amount_minor ?? result.amountMinor, amountCurrency) },
             { label: 'Processing fee', value: fmt(saved.fee_minor ?? result.fxData?.feeMinor, amountCurrency) },
             { label: 'Total debited', value: fmt(saved.total_debit_minor ?? result.fxData?.totalDebitMinor, amountCurrency) },
             { label: 'Recipient amount', value: fmt(saved.credit_amount_minor ?? result.fxData?.creditMinor, destinationCurrency) },
-            { label: 'Recipient', value: saved.recipient_name || result.recipientName },
-            ...(saved.recipient_bank_name ? [{ label: 'Recipient bank', value: saved.recipient_bank_name }] : []),
-            ...((saved.recipient_country || saved.recipient_bank_country) ? [{ label: 'Destination country', value: saved.recipient_bank_country || saved.recipient_country }] : []),
+            { label: 'Recipient', value: savedRecipientName },
+            ...(savedIban ? [{ label: 'IBAN', value: maskIban(savedIban) }] : []),
+            ...(savedBankName ? [{ label: 'Recipient bank', value: savedBankName }] : []),
+            ...(savedBic ? [{ label: 'BIC / SWIFT', value: savedBic }] : []),
+            ...(savedBankAddress ? [{ label: 'Bank address', value: savedBankAddress }] : []),
+            ...(savedCityPostal ? [{ label: 'City / postal code', value: savedCityPostal }] : []),
+            ...(savedCountry ? [{ label: 'Destination country', value: `${savedCountry}${savedCountryCode ? ` (${savedCountryCode})` : ''}` }] : []),
+            ...(savedCurrency ? [{ label: 'Destination currency', value: savedCurrency }] : []),
+            ...(recordLabel ? [{ label: 'Beneficiary record', value: recordLabel }] : []),
             ...(saved.exchange_rate_minor ? [{ label: 'Exchange rate', value: Number(saved.exchange_rate_minor).toFixed(6) }] : []),
             { label: 'Date & time', value: saved.initiated_at ? new Date(saved.initiated_at).toLocaleString('en-GB') : '—' },
             { label: 'Status', value: status.replaceAll('_', ' ').toUpperCase() },

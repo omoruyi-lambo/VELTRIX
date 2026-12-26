@@ -9,6 +9,8 @@ import {
 import { generateIdempotencyKey } from '@/lib/db/idempotency';
 import { ensureTransactionReceipt } from '@/lib/receipts';
 import { INTERNATIONAL_DESTINATIONS, getRecipientRequirements, validateIbanForCountry, validateRecipientBankDetails } from '@/lib/internationalTransfers';
+import { buildBeneficiarySnapshot, isUsableBeneficiary } from '@/lib/beneficiaries';
+import { normalizeIban } from '@/lib/iban';
 import { sendSoreloEmail } from '@/lib/email/resendService';
 import { transactionTemplate } from '@/lib/email/templates';
 import { isSupportedCurrency } from '@/lib/currencies';
@@ -36,6 +38,11 @@ async function getTransferSnapshot(supabase, transferId) {
   const { data, error } = await supabase.from('sim_transfers').select('*').eq('id', transferId).maybeSingle();
   if (error || !data) throw new Error('Transfer was committed but its saved status could not be retrieved.');
   return data;
+}
+
+async function persistBeneficiarySnapshot(supabase, transferId, fields) {
+  const { error } = await supabase.from('sim_transfers').update(fields).eq('id', transferId);
+  if (error) throw new Error(`Unable to save beneficiary snapshot: ${error.message}`);
 }
 
 /** GET /api/transfers */
@@ -88,6 +95,10 @@ export async function POST(request) {
       recipientTransitNumber,
       recipientRoutingType,
       recipientBankAddress,
+      recipientCity,
+      recipientPostalCode,
+      recipientCountryCode,
+      beneficiaryDirectoryId,
       recipientBankCountry,
       bankIdentification,
       bankDirectoryId,
@@ -166,7 +177,47 @@ export async function POST(request) {
       return NextResponse.json({ ...result, transfer: await getTransferSnapshot(supabase, result.transferId) });
     }
 
-    // International
+    // International / external — resolve the beneficiary server-side.
+    // Never trust browser-supplied beneficiary details when the IBAN matches a
+    // saved directory record or when a directory id is present.
+    let directoryBeneficiary = null;
+    if (beneficiaryDirectoryId) {
+      const { data: dirRow, error: dirError } = await supabase
+        .from('beneficiary_directory').select('*').eq('id', beneficiaryDirectoryId).maybeSingle();
+      if (dirError) return NextResponse.json({ error: 'The beneficiary directory is unavailable. Please try again later.' }, { status: 503 });
+      if (!dirRow) return NextResponse.json({ error: 'The selected beneficiary was not found.' }, { status: 400 });
+      if (!isUsableBeneficiary(dirRow)) return NextResponse.json({ error: 'This beneficiary is not available for transfers.' }, { status: 400 });
+      directoryBeneficiary = dirRow;
+    } else if (recipientIban) {
+      const normalizedIban = normalizeIban(recipientIban);
+      if (normalizedIban) {
+        const { data: dirRow, error: dirError } = await supabase
+          .from('beneficiary_directory').select('*').eq('iban_normalized', normalizedIban).maybeSingle();
+        if (dirError) return NextResponse.json({ error: 'The beneficiary directory is unavailable. Please try again later.' }, { status: 503 });
+        if (dirRow) {
+          if (!isUsableBeneficiary(dirRow)) return NextResponse.json({ error: 'This beneficiary is not available for transfers.' }, { status: 400 });
+          directoryBeneficiary = dirRow;
+        }
+      }
+    }
+    if (directoryBeneficiary) {
+      recipientName = directoryBeneficiary.beneficiary_name;
+      recipientIban = directoryBeneficiary.iban_normalized;
+      recipientBankName = directoryBeneficiary.bank_name;
+      recipientBic = directoryBeneficiary.bic_swift;
+      recipientBankAddress = directoryBeneficiary.bank_address;
+      recipientCity = directoryBeneficiary.city;
+      recipientPostalCode = directoryBeneficiary.postal_code;
+      recipientCountry = directoryBeneficiary.country;
+      recipientBankCountry = directoryBeneficiary.country_code;
+      recipientCountryCode = directoryBeneficiary.country_code;
+      destinationCurrency = directoryBeneficiary.currency;
+      recipientAccountNumber = null;
+      beneficiaryId = null;
+      bankDirectoryId = null;
+      bankIdentification = null;
+      paymentMethod = null;
+    }
     if (!recipientName?.trim()) return NextResponse.json({ error: 'recipientName required' }, { status: 400 });
 
     const destinationEntry = Object.entries(INTERNATIONAL_DESTINATIONS).find(([code, config]) =>
@@ -244,6 +295,22 @@ export async function POST(request) {
       },
     };
 
+    const beneficiarySnapshot = directoryBeneficiary
+      ? buildBeneficiarySnapshot(directoryBeneficiary, { source: 'verified_directory' })
+      : buildBeneficiarySnapshot({
+          beneficiary_name: recipientName.trim(),
+          bank_name: recipientBankName || null,
+          iban: recipientIban || null,
+          account_number: recipientAccountNumber || null,
+          bic_swift: recipientBic || null,
+          bank_address: recipientBankAddress || null,
+          city: recipientCity || null,
+          postal_code: recipientPostalCode || null,
+          country: destinationEntry?.[1]?.name || recipientCountry || null,
+          country_code: destinationEntry?.[0] || recipientBankCountry || null,
+          currency: destinationCurrency || senderAccount.currency_code,
+        }, { source: 'manual_unverified' });
+
     const result = await executeInternationalSimTransfer({
       senderUserId:          user.id,
       senderAccountId,
@@ -266,6 +333,17 @@ export async function POST(request) {
       idempotencyKey: iKey,
       transferType,
     });
+
+    // Save the immutable beneficiary snapshot before the receipt is created.
+    if (!result.duplicate) {
+      await persistBeneficiarySnapshot(supabase, result.transferId, {
+        beneficiary_directory_id: directoryBeneficiary?.id || null,
+        recipient_city: directoryBeneficiary?.city || recipientCity || null,
+        recipient_postal_code: directoryBeneficiary?.postal_code || recipientPostalCode || null,
+        recipient_country_code: destinationEntry?.[0] || directoryBeneficiary?.country_code || recipientBankCountry || recipientCountryCode || null,
+        beneficiary_snapshot: beneficiarySnapshot,
+      });
+    }
 
     // Ensure receipt is created for the transfer
     await ensureReceiptForTransfer(supabase, result.transferId);
