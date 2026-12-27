@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useState } from 'react';
@@ -23,6 +23,7 @@ const NAV = [
       { label: 'Customers',          href: '/admin/accounts',     icon: 'fa-solid fa-users' },
       { label: 'Customer Accounts',  href: '/admin/verification', icon: 'fa-solid fa-user-check' },
       { label: 'Adjustment History', href: '/admin/customers',    icon: 'fa-solid fa-clock-rotate-left' },
+      { label: 'Transaction History', href: '/admin/customer-history', icon: 'fa-solid fa-receipt' },
     ],
   },
   {
